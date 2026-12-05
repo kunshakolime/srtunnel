@@ -46,7 +46,7 @@ if [[ -d "$BOT_DIR/configs/units" ]]; then
         rm -f "/etc/systemd/system/$(basename "$u")"
     done
 else
-    rm -f /etc/systemd/system/{srapi,ws-sr,badvpn,dropbear,hysteria2,pystunnel,slowdns,stunnel,telegrambot,trafficmeter,udpcustom,zivpn}.service
+    rm -f /etc/systemd/system/{srapi,ws-sr,badvpn,copyparty,dropbear,hysteria2,pystunnel,slowdns,stunnel,telegrambot,trafficmeter,udpcustom,zivpn}.service
 fi
 systemctl daemon-reload
 

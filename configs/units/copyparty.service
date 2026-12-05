@@ -1,0 +1,17 @@
+[Unit]
+Description=copyparty file server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/srtunnel
+ExecStartPre=/bin/mkdir -p /opt/srtunnel/data/copyparty
+ExecStart=/opt/srtunnel/venv/bin/python -m copyparty -i 127.0.0.1 -p 3923 --rp-loc /srcp --rproxy 1 -v /opt/srtunnel/data/copyparty::r
+Restart=always
+RestartSec=2
+KillMode=process
+Environment=HOME=/root
+Environment=MALLOC_ARENA_MAX=2
+
+[Install]
+WantedBy=multi-user.target
