@@ -1,4 +1,4 @@
-#!/opt/srtunnel/venv/bin/python
+#!/usr/bin/env python3
 """
 WebSocket Tunnel Server
 Tunnels WebSocket/HTTP traffic to a backend service (SSH, etc.)
@@ -18,7 +18,6 @@ import selectors
 import signal
 import argparse
 import logging
-import yaml
 import socket
 import errno
 import time
@@ -33,6 +32,109 @@ try:
     ctypes.CDLL(None).prctl(15, b"ws-sr", 0, 0, 0)
 except Exception:
     pass
+
+
+def _strip_yaml_comment(line: str) -> str:
+    """Strip an unquoted '#' comment from a YAML line."""
+    quote = None
+    escaped = False
+    for i, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and ch == '\\':
+            escaped = True
+        elif ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+        elif ch == '#' and quote is None and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+    return line.rstrip()
+
+
+def _parse_yaml_scalar(val: str) -> Any:
+    """Parse a YAML scalar or inline list into a Python value."""
+    val = val.strip()
+    if not val or val in ('null', '~', 'None'):
+        return None
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        return val[1:-1]
+    if val.startswith('[') and val.endswith(']'):
+        inner = val[1:-1].strip()
+        return [_parse_yaml_scalar(item) for item in inner.split(',') if item.strip()] if inner else []
+    low = val.lower()
+    if low == 'true':
+        return True
+    if low == 'false':
+        return False
+    try:
+        return int(val)
+    except ValueError:
+        pass
+    try:
+        return float(val)
+    except ValueError:
+        return val
+
+
+def _parse_websocket_yaml(text: str) -> Dict[str, Any]:
+    """Extract and parse only the 'websocket:' block from config.yaml using stdlib."""
+    data: Dict[str, Any] = {}
+    in_ws = False
+    stack: list = []  # list of (indent, container, parent_dict, parent_key)
+
+    for raw_line in text.splitlines():
+        line = _strip_yaml_comment(raw_line)
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(' '))
+        stripped = line.lstrip(' ')
+
+        if not in_ws:
+            if indent == 0 and stripped.startswith('websocket:') and stripped[10:].strip() == '':
+                in_ws = True
+            continue
+
+        if indent == 0:
+            break
+
+        if not stack:
+            stack = [(indent - 1, data, None, None)]
+
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+
+        _, parent, grandparent, parent_key = stack[-1]
+
+        if stripped.startswith('- '):
+            item = _parse_yaml_scalar(stripped[2:])
+            if isinstance(parent, dict) and not parent and grandparent is not None:
+                parent = []
+                grandparent[parent_key] = parent
+                stack[-1] = (stack[-1][0], parent, grandparent, parent_key)
+            if isinstance(parent, list):
+                parent.append(item)
+            continue
+
+        if ':' not in stripped:
+            continue
+        key, rest = stripped.split(':', 1)
+        key = key.strip()
+        rest = rest.strip()
+
+        if rest == '':
+            child: Dict[str, Any] = {}
+            if isinstance(parent, dict):
+                parent[key] = child
+                stack.append((indent, child, parent, key))
+        else:
+            if isinstance(parent, dict):
+                parent[key] = _parse_yaml_scalar(rest)
+
+    return data
+
 
 # CONFIG
 class Config:
@@ -50,8 +152,7 @@ class Config:
             sys.exit(1)
         try:
             with open(config_path, 'r', encoding='utf-8') as f:
-                raw = yaml.safe_load(f) or {}
-            data = raw.get("websocket")
+                data = _parse_websocket_yaml(f.read())
             if not data:
                 logging.error(f"{self.config_file} missing 'websocket' block.")
                 time.sleep(5)
