@@ -83,6 +83,10 @@ def get_ssh_users(user: CurrentUser):
         for username, count in logged_in.items()
     ]
 
+@router.get("/traffic")
+def get_all_traffic(user: CurrentUser):
+    return monitor.all_user_traffic()
+
 
 # ── Speedtest ─────────────────────────────────────────────────────────────────
 

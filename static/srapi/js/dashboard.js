@@ -338,16 +338,19 @@ function showUsersLoading() {
 async function loadUsers() {
   showUsersLoading();
   try {
-    const [dbRes, sshRes] = await Promise.all([
+    const [dbRes, sshRes, trafficRes] = await Promise.all([
       apiFetch('/api/users'),
-      apiFetch('/api/ssh-users')
+      apiFetch('/api/ssh-users'),
+      apiFetch('/api/traffic')
     ]);
 
     if (!dbRes.ok) { throw new Error('users failed: ' + dbRes.status); }
     
     const users = await dbRes.json();
     const sshUsersArr = sshRes.ok ? await sshRes.json() : [];
+    const trafficArr = trafficRes.ok ? await trafficRes.json() : [];
     const dbUsernames = new Set(users.map(u => u.username));
+    const sshByUsername = new Map(sshUsersArr.map(s => [s.username, s]));
     const rows = [];
 
     // Helper for formatting data
@@ -386,21 +389,35 @@ async function loadUsers() {
       `);
     }
 
-    // 2. Process SSH-only Users (those not in DB)
+    // 2. Process System/SSH-only Users (those not in DB, online or offline)
+    const nonDbUsers = new Map();
     for (const s of sshUsersArr) {
       if (!dbUsernames.has(s.username)) {
-        rows.push(`
-          <tr style="opacity:0.5" title="Not in database">
-            <td><strong style="font-family:var(--font-mono)">${s.username}</strong></td>
-            <td colspan="5" style="text-align:center">System/SSH User Only</td>
-            <td><span class="conn-badge"><span class="conn-dot"></span>${s.connections}</span></td>
-            <td>${_fmtBytes(s.download || 0)}</td>
-            <td>${_fmtBytes(s.upload || 0)}</td>
-            <td>—</td>
-            <td>—</td>
-          </tr>
-        `);
+        nonDbUsers.set(s.username, s);
       }
+    }
+    for (const t of trafficArr) {
+      if (!dbUsernames.has(t.username) && !nonDbUsers.has(t.username)) {
+        nonDbUsers.set(t.username, {
+          username: t.username,
+          connections: (sshByUsername.get(t.username) || {}).connections || 0,
+          download: t.download || 0,
+          upload: t.upload || 0,
+        });
+      }
+    }
+    for (const s of nonDbUsers.values()) {
+      rows.push(`
+        <tr style="opacity:0.5" title="Not in database">
+          <td><strong style="font-family:var(--font-mono)">${s.username}</strong></td>
+          <td colspan="5" style="text-align:center">System/SSH User Only</td>
+          <td><span class="conn-badge"><span class="conn-dot"></span>${s.connections}</span></td>
+          <td>${_fmtBytes(s.download || 0)}</td>
+          <td>${_fmtBytes(s.upload || 0)}</td>
+          <td>—</td>
+          <td>—</td>
+        </tr>
+      `);
     }
 
     // 3. Render to DOM

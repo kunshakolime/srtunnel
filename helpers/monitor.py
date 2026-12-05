@@ -205,20 +205,27 @@ def all_user_traffic():
     Rotation is handled by bin/traffic_wrapper.py — this only reads.
     """
     cache = _load_cache()
-    results = []
+    live_by_uid = {}
     for log_file in glob.glob("/tmp/traffic_user_*.log"):
         match = re.search(r"_(\d+)\.log$", log_file)
-        if not match:
-            continue
-        uid     = match.group(1)
+        if match:
+            live_by_uid[int(match.group(1))] = log_file
+
+    uids = set(live_by_uid)
+    for key in cache:
+        if key.startswith("uid_") and key[4:].isdigit():
+            uids.add(int(key[4:]))
+
+    results = []
+    for uid in sorted(uids):
         uid_key = f"uid_{uid}"
-        live_in, live_out = _sum_traffic(log_file)
+        live_in, live_out = _sum_traffic(live_by_uid[uid]) if uid in live_by_uid else (0, 0)
         cached    = cache.get(uid_key, {"in": 0, "out": 0})
-        total_in  = cached["in"]  + live_in
-        total_out = cached["out"] + live_out
+        total_in  = cached.get("in", 0)  + live_in
+        total_out = cached.get("out", 0) + live_out
         results.append({
-            "uid":      int(uid),
-            "username": _get_username(int(uid)),
+            "uid":      uid,
+            "username": _get_username(uid),
             "download": total_in,
             "upload":   total_out,
             "total":    total_in + total_out,
