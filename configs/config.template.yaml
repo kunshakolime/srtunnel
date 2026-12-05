@@ -5,6 +5,7 @@ manager:
   - ws-sr
   - badvpn
   - srtunnel-routing
+  - trafficmeter
 
 sysctl:
   # TCP and socket receive/transmit buffer limits (in bytes)
