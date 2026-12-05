@@ -1,12 +1,13 @@
 [Unit]
 Description=copyparty file server
 After=network.target
+ConditionPathExists=/opt/srtunnel/configs/copyparty.conf
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/srtunnel
 ExecStartPre=/bin/mkdir -p /opt/srtunnel/data/copyparty
-ExecStart=/opt/srtunnel/venv/bin/python -m copyparty -i 127.0.0.1 -p 3923 --rp-loc /srcp --rproxy 1 -v /opt/srtunnel/data/copyparty::r
+ExecStart=/opt/srtunnel/venv/bin/python -m copyparty -c /opt/srtunnel/configs/copyparty.conf
 Restart=always
 RestartSec=2
 KillMode=process

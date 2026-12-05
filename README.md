@@ -13,6 +13,7 @@ Add `-d <domain>` to request a Let's Encrypt certificate (certbot standalone):
 curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/debinstall.sh | bash -s -- -d tunnel.example.com
 ```
 Without `-d`, a self-signed certificate is generated so TLS services can start.
+Add `-p <password>` to initialize `configs/copyparty.conf` with an `admin` password (otherwise it is not created).
 
 ## Install Xray (3x-ui)
 ```bash

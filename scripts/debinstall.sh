@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 set -e
 
-# usage: debinstall.sh [-d DOMAIN] [-u]
+# usage: debinstall.sh [-d DOMAIN] [-p PASSWORD] [-u]
 #   -d DOMAIN   request a Let's Encrypt certificate for DOMAIN (certbot
 #               standalone, :80 released by stopping nginx). Without -d a
 #               self-signed certificate is generated so TLS can start.
+#   -p PASSWORD create configs/copyparty.conf with admin password PASSWORD
 #   -u          update release binaries only (skips apt, clone, venv, configs)
 DOMAIN=""
+COPYPARTY_PASS=""
 UPDATE_ONLY=""
-usage() { echo "usage: $0 [-d DOMAIN] [-u]" >&2; }
-while getopts ":d:ubh" opt; do
+usage() { echo "usage: $0 [-d DOMAIN] [-p PASSWORD] [-u]" >&2; }
+while getopts ":d:p:ubh" opt; do
     case "$opt" in
         d) DOMAIN="$OPTARG" ;;
+        p) COPYPARTY_PASS="$OPTARG" ;;
         u|b) UPDATE_ONLY=1 ;;
         h) usage; exit 0 ;;
         *) usage; exit 1 ;;
@@ -127,6 +130,14 @@ grep -qxF "/sbin/nologin" /etc/shells || echo "/sbin/nologin" >> /etc/shells
 [ -f configs/udp-custom.json ]  || cp configs/udp-custom.template.json configs/udp-custom.json
 [ -f configs/hysteria2.yaml ]   || cp configs/hysteria2.template.yaml configs/hysteria2.yaml
 [ -f configs/hysteria1.json ]   || cp configs/hysteria1.template.json configs/hysteria1.json
+if [[ -n "$COPYPARTY_PASS" && ! -f configs/copyparty.conf ]]; then
+    COPYPARTY_PASS="$COPYPARTY_PASS" python3 -c '
+import os
+from pathlib import Path
+t = Path("configs/copyparty.template.conf").read_text()
+Path("configs/copyparty.conf").write_text(t.replace("admin: changeme", f"admin: {os.environ[\"COPYPARTY_PASS\"]}", 1))
+'
+fi
 echo "Configs initialized from templates if missing — edit manually if needed."
 
 # ── TLS certificate ───────────────────────────────────────────────────────────
