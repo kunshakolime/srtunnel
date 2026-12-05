@@ -14,6 +14,18 @@ curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/d
 ```
 Without `-d`, a self-signed certificate is generated so TLS services can start.
 
+## Install Xray (3x-ui)
+```bash
+export XUI_NONINTERACTIVE=1 \
+       XUI_USERNAME=root \
+       XUI_PASSWORD=iznotdesame \
+       XUI_PANEL_PORT=57001 \
+       XUI_WEB_BASE_PATH=3x-ui \
+       XUI_SSL_MODE=none \
+       XUI_SERVER_IP=127.0.0.1
+bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+```
+
 ## Uninstall
 ```bash
 ./scripts/uninstall.sh
