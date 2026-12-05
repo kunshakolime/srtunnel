@@ -5,7 +5,7 @@ set -e
 #   -d DOMAIN   request a Let's Encrypt certificate for DOMAIN (certbot
 #               standalone, :80 released by stopping nginx). Without -d a
 #               self-signed certificate is generated so TLS can start.
-#   -p PASSWORD create configs/copyparty.conf with admin password PASSWORD
+#   -p PASSWORD create configs/copyparty.conf with root password PASSWORD
 #   -u          update release binaries only (skips apt, clone, venv, configs)
 DOMAIN=""
 COPYPARTY_PASS=""
@@ -135,7 +135,7 @@ if [[ -n "$COPYPARTY_PASS" && ! -f configs/copyparty.conf ]]; then
 import os
 from pathlib import Path
 t = Path("configs/copyparty.template.conf").read_text()
-Path("configs/copyparty.conf").write_text(t.replace("admin: changeme", f"admin: {os.environ[\"COPYPARTY_PASS\"]}", 1))
+Path("configs/copyparty.conf").write_text(t.replace("root: changeme", f"root: {os.environ[\"COPYPARTY_PASS\"]}", 1))
 '
 fi
 echo "Configs initialized from templates if missing — edit manually if needed."
