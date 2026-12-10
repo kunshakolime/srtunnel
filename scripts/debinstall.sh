@@ -92,7 +92,7 @@ apt update -qq
 apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables libpam0g-dev nginx libnginx-mod-stream
 
 if [[ -n "$DOMAIN" ]]; then
-    apt install -t trixie-backports cockpit cockpit-files
+    apt install -y -t trixie-backports cockpit cockpit-files
     echo > /etc/cockpit/disallowed-users
     mkdir -p /etc/systemd/system/cockpit.socket.d
     echo -e "[Socket]\nListenStream=\nListenStream=127.0.0.1:9090" > /etc/systemd/system/cockpit.socket.d/listen.conf
