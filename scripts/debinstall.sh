@@ -91,6 +91,27 @@ echo "Installing base dependencies..."
 apt update -qq
 apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables libpam0g-dev nginx libnginx-mod-stream
 
+if [[ -n "$DOMAIN" ]]; then
+    apt install -t trixie-backports cockpit cockpit-files
+    echo > /etc/cockpit/disallowed-users
+    mkdir -p /etc/systemd/system/cockpit.socket.d
+    echo -e "[Socket]\nListenStream=\nListenStream=127.0.0.1:9090" > /etc/systemd/system/cockpit.socket.d/listen.conf
+
+    echo "[Session]
+IdleTimeout=0
+
+[WebService]
+Origins = https://$DOMAIN
+ProtocolHeader = X-Forwarded-Proto
+ForwardedForHeader = X-Forwarded-For
+AllowUnencrypted = true
+UrlRoot = /srcockpit" > /etc/cockpit/cockpit.conf
+
+    systemctl daemon-reload
+    systemctl restart cockpit.socket
+    systemctl restart cockpit
+fi
+
 # ── Python deps are installed into a venv (see "Python venv" below) ─────────
 
 if [[ "$BOT_DIR" != "$REPO_ROOT" && "$BOT_DIR" != "$SCRIPT_DIR" ]]; then

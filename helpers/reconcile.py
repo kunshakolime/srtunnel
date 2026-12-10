@@ -149,7 +149,7 @@ def _render_routing(cfg: dict) -> str:
 @dataclass
 class Target:
     name: str
-    kind: str                      # unit | nginx | stunnel | cockpit | sshd | sysctl | routing
+    kind: str                      # unit | nginx | stunnel | sshd | sysctl | routing
     dst: Path
     source: Optional[Path] = None
     text: Optional[str] = None
@@ -192,10 +192,6 @@ def targets() -> list[Target]:
     ts.append(Target("stunnel", "stunnel",
                      Path("/etc/stunnel/stunnel.conf"),
                      source=BASE_DIR / "configs" / "stunnel.conf"))
-    if Path("/etc/cockpit").is_dir():
-        ts.append(Target("cockpit", "cockpit",
-                         Path("/etc/cockpit/cockpit.conf"),
-                         source=BASE_DIR / "configs" / "cockpit.conf"))
     ts.append(Target("sshd", "sshd",
                      Path("/etc/ssh/sshd_config.d/srtunnel.conf"),
                      text=SSHD_DROPIN.format(bot=BOT_DIR), mode=0o600))
@@ -500,7 +496,7 @@ def run(dry_run: bool = False, force: bool = False,
                     result["validated"][f"restart:{name}"] = "ok" if ok else out
 
     # ── simple restarts ──────────────────────────────────────────────────────
-    for kind in ("stunnel", "cockpit"):
+    for kind in ("stunnel",):
         if any(t.kind == kind for t, _ in written) and _active(kind):
             ok, out = _run(["systemctl", "restart", kind], timeout=60)
             result["validated"][f"restart:{kind}"] = "ok" if ok else out
