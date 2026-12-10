@@ -93,6 +93,13 @@ apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl
 
 if [[ -n "$DOMAIN" ]]; then
     apt install -y -t trixie-backports cockpit cockpit-files
+    mkdir -p /etc/systemd/system/packagekit.service.d
+    cat > /etc/systemd/system/packagekit.service.d/10-netlink.conf <<'EOF'
+[Service]
+Environment=GIO_USE_NETWORK_MONITOR=netlink
+ExecStart=
+ExecStart=/usr/libexec/packagekitd --keep-environment
+EOF
     echo > /etc/cockpit/disallowed-users
     mkdir -p /etc/systemd/system/cockpit.socket.d
     echo -e "[Socket]\nListenStream=\nListenStream=127.0.0.1:9090" > /etc/systemd/system/cockpit.socket.d/listen.conf
@@ -110,6 +117,7 @@ UrlRoot = /srcockpit" > /etc/cockpit/cockpit.conf
     systemctl daemon-reload
     systemctl restart cockpit.socket
     systemctl restart cockpit
+    systemctl restart packagekit
 fi
 
 # ── Python deps are installed into a venv (see "Python venv" below) ─────────
