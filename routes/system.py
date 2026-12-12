@@ -349,7 +349,7 @@ def update_kernel_tuning(data: KernelTuningRequest, user: CurrentUser):
 
     cfg_path.write_text(yaml.dump(raw, sort_keys=False))
 
-    res = reconcile.run(force=True)
+    res = reconcile.run(only="sysctl,routing-nft", force=True)
     logger.info("Kernel tuning updated by %s (reconcile error: %s)", user, res.get("error"))
 
     if res.get("error"):

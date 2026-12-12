@@ -103,7 +103,20 @@ def _parse_websocket_yaml(text: str) -> Dict[str, Any]:
         if not stack:
             stack = [(indent - 1, data, None, None)]
 
-        while len(stack) > 1 and indent <= stack[-1][0]:
+        is_list_item = stripped.startswith('- ')
+        while len(stack) > 1 and (
+            indent < stack[-1][0]
+            or (
+                indent == stack[-1][0]
+                and not (
+                    is_list_item
+                    and (
+                        isinstance(stack[-1][1], list)
+                        or (isinstance(stack[-1][1], dict) and not stack[-1][1])
+                    )
+                )
+            )
+        ):
             stack.pop()
 
         _, parent, grandparent, parent_key = stack[-1]
