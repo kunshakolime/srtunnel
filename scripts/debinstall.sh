@@ -164,7 +164,7 @@ if [[ -n "$COPYPARTY_PASS" && ! -f configs/copyparty.conf ]]; then
 import os
 from pathlib import Path
 t = Path("configs/copyparty.template.conf").read_text()
-Path("configs/copyparty.conf").write_text(t.replace("root: changeme", f"root: {os.environ[\"COPYPARTY_PASS\"]}", 1))
+Path("configs/copyparty.conf").write_text(t.replace("root: changeme", "root: " + os.environ["COPYPARTY_PASS"], 1))
 '
 fi
 echo "Configs initialized from templates if missing — edit manually if needed."
