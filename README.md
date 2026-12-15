@@ -14,18 +14,7 @@ curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/d
 ```
 Without `-d`, a self-signed certificate is generated so TLS services can start.
 Add `-p <password>` to initialize `configs/copyparty.conf` with a `root` password (otherwise it is not created).
-
-## Install Xray (3x-ui)
-```bash
-export XUI_NONINTERACTIVE=1 \
-       XUI_USERNAME=root \
-       XUI_PASSWORD=iznotdesame \
-       XUI_PANEL_PORT=57001 \
-       XUI_WEB_BASE_PATH=3x-ui \
-       XUI_SSL_MODE=none \
-       XUI_SERVER_IP=127.0.0.1
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
-```
+Add `-xray` to also install `3x-ui` (root, port `57001`, `/3x-ui`) and import `configs/inbounds/` using the `-p` password for both the panel and `http` inbound.
 
 ## Uninstall
 ```bash

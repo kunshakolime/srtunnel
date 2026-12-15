@@ -1,0 +1,25 @@
+{
+  "up": 0,
+  "down": 0,
+  "total": 0,
+  "remark": "http",
+  "enable": true,
+  "expiryTime": 0,
+  "trafficReset": "never",
+  "trafficResetDay": 1,
+  "preserveClientTraffic": false,
+  "lastTrafficResetTime": 0,
+  "listen": "",
+  "port": 8081,
+  "protocol": "http",
+  "settings": {
+    "accounts": [],
+    "allowTransparent": false
+  },
+  "streamSettings": null,
+  "tag": "in-8081-tcp",
+  "sniffing": {
+    "enabled": false
+  },
+  "clientStats": []
+}

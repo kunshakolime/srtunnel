@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
 set -e
 
-# usage: debinstall.sh [-d DOMAIN] [-p PASSWORD] [-u]
+# usage: debinstall.sh [-d DOMAIN] [-p PASSWORD] [-xray] [-u]
 #   -d DOMAIN   request a Let's Encrypt certificate for DOMAIN (certbot
 #               standalone, :80 released by stopping nginx). Without -d a
 #               self-signed certificate is generated so TLS can start.
-#   -p PASSWORD create configs/copyparty.conf with root password PASSWORD
+#   -p PASSWORD set root password for copyparty (and 3x-ui/http if -xray)
+#   -xray       install 3x-ui panel and import configs/inbounds/*.json
 #   -u          update release binaries only (skips apt, clone, venv, configs)
 DOMAIN=""
 COPYPARTY_PASS=""
+INSTALL_XRAY=""
 UPDATE_ONLY=""
-usage() { echo "usage: $0 [-d DOMAIN] [-p PASSWORD] [-u]" >&2; }
-while getopts ":d:p:ubh" opt; do
+args=()
+for a in "$@"; do
+    case "$a" in
+        --xray|-xray) args+=("-x") ;;
+        *) args+=("$a") ;;
+    esac
+done
+set -- "${args[@]}"
+usage() { echo "usage: $0 [-d DOMAIN] [-p PASSWORD] [-xray] [-u]" >&2; }
+while getopts ":d:p:xubh" opt; do
     case "$opt" in
         d) DOMAIN="$OPTARG" ;;
         p) COPYPARTY_PASS="$OPTARG" ;;
+        x) INSTALL_XRAY=1 ;;
         u|b) UPDATE_ONLY=1 ;;
         h) usage; exit 0 ;;
         *) usage; exit 1 ;;
@@ -196,5 +207,21 @@ usermod -aG srtadmin root 2>/dev/null || true
 echo "Reconciling system configuration..."
 srt reconcile
 srt reconcile --only nginx-logrotate --force
+
+if [[ "$INSTALL_XRAY" == "1" ]]; then
+    XUI_PASS="${COPYPARTY_PASS:-iznotdesame}"
+    echo "Installing 3x-ui..."
+    XUI_NONINTERACTIVE=1 \
+    XUI_USERNAME=root \
+    XUI_PASSWORD="$XUI_PASS" \
+    XUI_PANEL_PORT=57001 \
+    XUI_WEB_BASE_PATH=3x-ui \
+    XUI_SSL_MODE=none \
+    XUI_SERVER_IP=127.0.0.1 \
+    bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+    XUI_USERNAME=root \
+    XUI_PASSWORD="$XUI_PASS" \
+    "$BOT_DIR/scripts/import-inbounds.sh"
+fi
 
 echo "tunnel installed — 'srtunnel status' to inspect, 'srtunnel reconcile --dry-run' to check drift"

@@ -1,0 +1,58 @@
+{
+  "up": 0,
+  "down": 0,
+  "total": 0,
+  "remark": "srtr",
+  "enable": true,
+  "expiryTime": 0,
+  "trafficReset": "never",
+  "trafficResetDay": 1,
+  "preserveClientTraffic": false,
+  "lastTrafficResetTime": 0,
+  "listen": "",
+  "port": 18084,
+  "protocol": "trojan",
+  "settings": {
+    "clients": [
+      {
+        "auth": "x4941zvmu6qgidqz",
+        "comment": "",
+        "created_at": 1789906135748,
+        "email": "srtunnel",
+        "enable": true,
+        "expiryTime": 0,
+        "id": "85885b87-c636-437c-b3bc-9ad1c586bafe",
+        "limitIp": 0,
+        "password": "xbqzf99kf6f94pxy",
+        "reset": 0,
+        "resetDay": 0,
+        "resetMax": 0,
+        "resetWeekday": 0,
+        "security": "auto",
+        "subId": "my9h9krsn029p6a3",
+        "tgId": 0,
+        "totalGB": 0,
+        "trafficReset": "never",
+        "trafficResetDay": 1,
+        "updated_at": 1797120543000
+      }
+    ]
+  },
+  "streamSettings": {
+    "network": "xhttp",
+    "xhttpSettings": {
+      "path": "/srtr",
+      "host": "",
+      "mode": "auto",
+      "xPaddingBytes": "100-1000",
+      "scMaxBufferedPosts": 30,
+      "scStreamUpServerSecs": "20-80"
+    },
+    "security": "none"
+  },
+  "tag": "in-18084-tcp",
+  "sniffing": {
+    "enabled": false
+  },
+  "clientStats": []
+}
