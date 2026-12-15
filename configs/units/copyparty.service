@@ -6,7 +6,7 @@ ConditionPathExists=/opt/srtunnel/configs/copyparty.conf
 [Service]
 Type=simple
 WorkingDirectory=/opt/srtunnel
-ExecStartPre=/bin/mkdir -p /opt/srtunnel/data/copyparty
+ExecStartPre=/bin/mkdir -p /root/dump
 ExecStart=/opt/srtunnel/venv/bin/python -m copyparty -c /opt/srtunnel/configs/copyparty.conf
 Restart=always
 RestartSec=2
