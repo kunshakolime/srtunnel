@@ -8,9 +8,9 @@ As `root`:
 ```bash
 curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/debinstall.sh | bash
 ```
-Add `-d <domain>` to request a Let's Encrypt certificate (certbot standalone):
+Full install with Let's Encrypt (`-d`), `copyparty`/`3x-ui` password (`-p`), and `3x-ui` + default inbounds (`-xray`):
 ```bash
-curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/debinstall.sh | bash -s -- -d tunnel.example.com
+curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/debinstall.sh | bash -s -- -d tunnel.example.com -p changeme -xray
 ```
 Without `-d`, a self-signed certificate is generated so TLS services can start.
 Add `-p <password>` to initialize `configs/copyparty.conf` with a `root` password (otherwise it is not created).
