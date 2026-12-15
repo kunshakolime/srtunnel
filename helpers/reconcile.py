@@ -371,21 +371,35 @@ def _ensure_symlinks() -> None:
     Path("/etc/nginx/stream-available").mkdir(parents=True, exist_ok=True)
 
 
+def _patch_nginx_conf_text(text: str) -> str:
+    import re
+    if "worker_rlimit_nofile" not in text and "events {" in text:
+        text = text.replace("events {", "worker_rlimit_nofile 65535;\nevents {", 1)
+    if "worker_shutdown_timeout" not in text and "events {" in text:
+        text = text.replace("events {", "worker_shutdown_timeout 30s;\nevents {", 1)
+    text = re.sub(r"worker_connections\s+768\s*;", "worker_connections 8192;", text)
+    text = re.sub(r"#\s*multi_accept\s+on\s*;", "multi_accept on;", text)
+    if "stream-enabled" not in text and "http {" in text:
+        text = text.replace(
+            "http {",
+            "stream {\n    include /etc/nginx/stream-enabled/*;\n}\n\nhttp {",
+            1,
+        )
+    return text
+
+
 def _ensure_stream_include() -> Optional[Path]:
-    """Add the stream include to nginx.conf once; return the backup if changed."""
+    """Ensure stream include and worker tuning in nginx.conf; return backup if changed."""
     conf = Path("/etc/nginx/nginx.conf")
     if not conf.exists():
         return None
     text = conf.read_text()
-    if "stream-enabled" in text or "http {" not in text:
+    updated = _patch_nginx_conf_text(text)
+    if updated == text:
         return None
     backup = BACKUP_DIR / f"nginx.conf.{int(time.time())}"
     shutil.copy2(conf, backup)
-    conf.write_text(text.replace(
-        "http {",
-        "stream {\n    include /etc/nginx/stream-enabled/*;\n}\n\nhttp {",
-        1,
-    ))
+    conf.write_text(updated)
     return backup
 
 
