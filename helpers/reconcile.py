@@ -62,11 +62,10 @@ MaxFileSec=7day
 NGINX_LOGROTATE = """# Managed by srtunnel reconcile
 /var/log/nginx/*.log {
     daily
-    maxsize 50M
+    maxsize 10M
     missingok
-    rotate 3
+    rotate 2
     compress
-    delaycompress
     notifempty
     create 0640 www-data adm
     sharedscripts
