@@ -269,7 +269,7 @@ class Handshake:
     def build_response(self, mode: str, custom_text: str) -> Optional[bytes]:
         if not self.is_valid:
             return None
-        logging.info(f"  {self.method} {self.path}{' [WS]' if self.is_websocket else ''}")
+        logging.debug(f"  {self.method} {self.path}{' [WS]' if self.is_websocket else ''}")
 
         if mode == 'auto':
             mode = '101' if self.is_websocket else '200'
@@ -398,7 +398,7 @@ class TunnelServer:
                 logging.warning(f"Connection limit reached, rejecting {addr[0]}")
                 client.close()
                 continue
-            logging.info(f"New connection: {addr[0]}:{addr[1]}")
+            logging.debug(f"New connection: {addr[0]}:{addr[1]}")
             client.setblocking(False)
             if self.config.enable_nodelay:
                 client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -589,7 +589,7 @@ class TunnelServer:
 
     def _log_stats(self):
         cfg = self.config
-        logging.info(f"[Stats] Active={self.active}, Total={self.total}, "
+        logging.debug(f"[Stats] Active={self.active}, Total={self.total}, "
                      f"↑{format_bytes(self.bytes_sent, cfg.show_bytes_human)} "
                      f"↓{format_bytes(self.bytes_recvd, cfg.show_bytes_human)}, "
                      f"Uptime={format_duration(time.time() - self.start_time)}")
@@ -603,7 +603,7 @@ class TunnelServer:
         self.bytes_recvd += conn.recvd
         cfg = self.config
         if cfg.log_connections:
-            logging.info(f"Closed: {conn.addr[0]} "
+            logging.debug(f"Closed: {conn.addr[0]} "
                          f"(↓{format_bytes(conn.sent,  cfg.show_bytes_human)} "
                          f"↑{format_bytes(conn.recvd, cfg.show_bytes_human)}, "
                          f"{format_duration(time.time() - conn.start)})")

@@ -195,5 +195,6 @@ usermod -aG srtadmin root 2>/dev/null || true
 # ── Render units, nginx, sshd drop-in, sysctl, stunnel, cockpit ───────────────
 echo "Reconciling system configuration..."
 srt reconcile
+srt reconcile --only nginx-logrotate --force
 
 echo "tunnel installed — 'srtunnel status' to inspect, 'srtunnel reconcile --dry-run' to check drift"

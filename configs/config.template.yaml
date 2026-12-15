@@ -77,7 +77,7 @@ websocket:
     format: "detailed"
   monitoring:
     stats_interval: 60
-    log_connections: true
+    log_connections: false
     show_bytes_human: true
   errors:
     ignore_early_reset: true

@@ -8,6 +8,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
 
     access_log /var/log/nginx/ws-access.log;
+    error_log  /var/log/nginx/error.log error;
 
     location = /srcockpit { return 301 /srcockpit/; }
 

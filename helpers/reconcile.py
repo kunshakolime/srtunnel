@@ -52,6 +52,30 @@ PerSourcePenaltyExemptList 127.0.0.1/32,::1/128
 MaxStartups 100:30:200
 """
 
+JOURNALD_DROPIN = """# Managed by srtunnel reconcile
+[Journal]
+SystemMaxUse=100M
+RuntimeMaxUse=50M
+MaxFileSec=7day
+"""
+
+NGINX_LOGROTATE = """# Managed by srtunnel reconcile
+/var/log/nginx/*.log {
+    daily
+    maxsize 50M
+    missingok
+    rotate 3
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        invoke-rc.d nginx rotate >/dev/null 2>&1 || true
+    endscript
+}
+"""
+
 def _load_cfg() -> dict:
     for p in (BASE_DIR / "configs" / "config.yaml", BASE_DIR / "config.yaml",
               BASE_DIR / "configs" / "config.template.yaml"):
@@ -195,6 +219,12 @@ def targets() -> list[Target]:
     ts.append(Target("sshd", "sshd",
                      Path("/etc/ssh/sshd_config.d/srtunnel.conf"),
                      text=SSHD_DROPIN.format(bot=BOT_DIR), mode=0o600))
+    ts.append(Target("journald", "journald",
+                     Path("/etc/systemd/journald.conf.d/99-srtunnel.conf"),
+                     text=JOURNALD_DROPIN))
+    ts.append(Target("nginx-logrotate", "logrotate",
+                     Path("/etc/logrotate.d/nginx"),
+                     text=NGINX_LOGROTATE))
     cfg = _load_cfg()
     ts.append(Target("sysctl", "sysctl",
                      Path("/etc/sysctl.d/99-srtunnel.conf"),
@@ -472,6 +502,12 @@ def run(dry_run: bool = False, force: bool = False,
     if "sysctl" in written_names:
         ok, out = _run(["sysctl", "-q", "-p", "/etc/sysctl.d/99-srtunnel.conf"])
         result["validated"]["sysctl"] = "ok" if ok else out
+
+    # ── journald ─────────────────────────────────────────────────────────────
+    if "journald" in written_names:
+        ok, out = _run(["systemctl", "restart", "systemd-journald"])
+        _run(["journalctl", "--vacuum-size=100M"])
+        result["validated"]["journald"] = "ok" if ok else out
 
     # ── routing (nftables) ───────────────────────────────────────────────────
     if "routing-nft" in written_names:
