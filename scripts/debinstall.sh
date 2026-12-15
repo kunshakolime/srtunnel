@@ -89,7 +89,7 @@ fi
 # ── APT Dependencies ──────────────────────────────────────────────────────────
 echo "Installing base dependencies..."
 apt update -qq
-apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables libpam0g-dev nginx libnginx-mod-stream
+apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables libpam0g-dev nginx libnginx-mod-stream logrotate
 
 if [[ -n "$DOMAIN" ]]; then
     apt install -y -t trixie-backports cockpit cockpit-files
