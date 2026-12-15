@@ -481,9 +481,13 @@ def run(dry_run: bool = False, force: bool = False,
     written_names = {t.name for t, _ in written}
 
     # ── nginx ────────────────────────────────────────────────────────────────
-    if any(t.kind == "nginx" for t, _ in written):
-        _ensure_symlinks()
+    nginx_touched = any(t.kind == "nginx" for t, _ in written)
+    nginx_conf_backup = None
+    if only is None or bool(_split(only) & {"nginx-conf", "nginx-srtunnel", "nginx-ws"}):
         nginx_conf_backup = _ensure_stream_include()
+    if nginx_touched or nginx_conf_backup is not None:
+        if nginx_touched:
+            _ensure_symlinks()
         ok, out = _run(["nginx", "-t"])
         result["validated"]["nginx"] = "ok" if ok else out
         if not ok:
@@ -493,8 +497,9 @@ def run(dry_run: bool = False, force: bool = False,
             result["error"] = "nginx -t failed; changes rolled back"
             return result
         if _active("nginx"):
-            ok, out = _run(["systemctl", "reload", "nginx"])
-            result["validated"]["reload:nginx"] = "ok" if ok else out
+            action = "restart" if nginx_conf_backup is not None else "reload"
+            ok, out = _run(["systemctl", action, "nginx"])
+            result["validated"][f"{action}:nginx"] = "ok" if ok else out
         else:
             # fresh install: nothing is running yet, so start instead of reload
             ok, out = _run(["systemctl", "start", "nginx"], timeout=30)
