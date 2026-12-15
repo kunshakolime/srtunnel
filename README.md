@@ -12,9 +12,10 @@ Full install with Let's Encrypt (`-d`), `copyparty`/`3x-ui` password (`-p`), and
 ```bash
 curl -sSL https://raw.githubusercontent.com/kunshakolime/srtunnel/main/scripts/debinstall.sh | bash -s -- -d tunnel.example.com -p changeme -xray
 ```
-Without `-d`, a self-signed certificate is generated so TLS services can start.
-Add `-p <password>` to initialize `configs/copyparty.conf` with a `root` password (otherwise it is not created).
-Add `-xray` to also install `3x-ui` (root, port `57001`, `/3x-ui`) and import `configs/inbounds/` using the `-p` password for both the panel and `http` inbound.
+- `-d <domain>`: Request a Let's Encrypt certificate (otherwise a self-signed certificate is generated).
+- `-p <password>`: Set the `root` password for `copyparty` (and `3x-ui` / `http` inbound when `-xray` is used).
+- `-xray`: Install the `3x-ui` panel and import the default inbounds.
+- `-u`: Update release binaries only.
 
 ## Uninstall
 ```bash
