@@ -71,6 +71,7 @@ async function _dashTick() {
 
 const _loaders = {
   users:   () => loadUsers(),
+  xray:    () => loadXray(),
   scope:   () => loadScope(),
   servers: () => { loadServersPage(); loadTokens(); },
   tokens:  () => {},

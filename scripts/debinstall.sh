@@ -222,6 +222,20 @@ if [[ "$INSTALL_XRAY" == "1" ]]; then
     XUI_USERNAME=root \
     XUI_PASSWORD="$XUI_PASS" \
     "$BOT_DIR/scripts/import-inbounds.sh"
+    mkdir -p /root/.config/srtunnel
+    chmod 700 /root/.config/srtunnel
+    XUI_PASSWORD="$XUI_PASS" python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+path = Path("/root/.config/srtunnel/xui.json")
+path.write_text(json.dumps({
+    "username": "root",
+    "password": os.environ["XUI_PASSWORD"],
+    "cookie": "",
+}, indent=2) + "\n")
+os.chmod(path, 0o600)
+PY
 fi
 
 echo "tunnel installed — 'srtunnel status' to inspect, 'srtunnel reconcile --dry-run' to check drift"

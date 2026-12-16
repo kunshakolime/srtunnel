@@ -57,7 +57,7 @@
     <div class="nav">
       <button class="active" onclick="showPage('dashboard',this)">Dashboard</button>
       <button onclick="showPage('users',this)">Users</button>
-      <button onclick="window.location.href='/3x-ui/'">Xray ↗</button>
+      <button onclick="showPage('xray',this)">Xray</button>
       <button onclick="showPage('services',this)">Services</button>
       <button onclick="showPage('backup',this)">Backup</button>
       <button onclick="showPage('scope',this)">Scope</button>
@@ -158,6 +158,34 @@
           <tbody id="usersBody"></tbody>
         </table>
       </div>
+    </div>
+
+    <!-- XRAY -->
+    <div id="page-xray" class="page">
+      <div class="section-header">
+        <h3>Xray Clients</h3>
+        <div class="hdr-actions">
+          <button class="btn-sm" onclick="loadXray()">↺ Refresh</button>
+          <button id="xrayAddBtn" class="btn" onclick="openXrayClientModal()" style="display:none">+ Add Client</button>
+        </div>
+      </div>
+      <div id="xrayToolbar" class="svc-toolbar" style="display:none">
+        <div class="svc-search-wrap">
+          <input type="text" id="xraySearch" class="svc-search" placeholder="Search clients…" oninput="filterXrayClients()">
+        </div>
+        <select id="xrayFilter" onchange="filterXrayClients()" style="width:auto;padding:6px 10px;font-size:12px;font-family:var(--font-mono)">
+          <option value="">All clients</option>
+          <option value="active">Active</option>
+          <option value="disabled">Disabled</option>
+          <option value="depleted">Depleted</option>
+          <option value="expired">Expired</option>
+          <option value="expiring">Expiring soon</option>
+          <option value="online">Online</option>
+        </select>
+        <span id="xrayClientCount" style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-left:auto"></span>
+      </div>
+      <div id="xrayStats" class="metric-grid" style="display:none"></div>
+      <div id="xrayContent"></div>
     </div>
 
     <!-- SERVICES -->
@@ -290,26 +318,51 @@
 
 <!-- Add User -->
 <div id="addUserModal" class="modal">
-  <div class="modal-box">
-    <h4>Create New User</h4>
-    <div class="form-row"><label>Username *</label><input id="nu_username" placeholder="alice"></div>
-    <div class="form-row"><label>Password</label><input id="nu_password" placeholder="Leave blank to auto-generate"></div>
-    <div class="form-row"><label>Expiry (days)</label><input id="nu_days" type="number" placeholder="Leave blank = never"></div>
-    <div class="form-row"><label>Max Logins</label><input id="nu_maxlogins" type="number" placeholder="Leave blank = unlimited"></div>
-    <div class="form-row">
-      <label>Services</label>
-      <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px">
-        <div class="toggle-row">
-          <span>SSH</span>
-          <label class="toggle"><input type="checkbox" id="nu_svc_ssh" checked><span class="toggle-slider"></span></label>
-        </div>
-        <div class="toggle-row">
-          <span>ZiVPN</span>
-          <label class="toggle"><input type="checkbox" id="nu_svc_zivpn" checked><span class="toggle-slider"></span></label>
+  <div class="modal-box xr-modal-box" style="max-width:520px">
+    <div class="xr-modal-head">
+      <div>
+        <h4>Create New User</h4>
+        <p class="xr-modal-sub">Add a Linux account with tunnel access and optional limits.</p>
+      </div>
+    </div>
+    <div class="xr-form-grid">
+      <div class="xr-field xr-span2">
+        <label>Username <span class="xr-req">*</span></label>
+        <input id="nu_username" placeholder="alice" autocomplete="off">
+      </div>
+      <div class="xr-field xr-span2">
+        <label>Password</label>
+        <input id="nu_password" placeholder="Leave blank to auto-generate" autocomplete="new-password">
+      </div>
+      <div class="xr-field">
+        <label>Expiry (days)</label>
+        <input id="nu_days" type="number" min="0" placeholder="Never">
+      </div>
+      <div class="xr-field">
+        <label>Max Logins</label>
+        <input id="nu_maxlogins" type="number" min="0" placeholder="Unlimited">
+      </div>
+      <div class="xr-field xr-span2">
+        <label>Services</label>
+        <div class="xr-service-list">
+          <div class="xr-service-row">
+            <div>
+              <div class="xr-enable-title">SSH</div>
+              <div class="xr-enable-sub">Dropbear / SSH tunnel access</div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="nu_svc_ssh" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="xr-service-row">
+            <div>
+              <div class="xr-enable-title">ZiVPN</div>
+              <div class="xr-enable-sub">ZiVPN tunnel service</div>
+            </div>
+            <label class="toggle"><input type="checkbox" id="nu_svc_zivpn" checked><span class="toggle-slider"></span></label>
+          </div>
         </div>
       </div>
     </div>
-    <div class="modal-footer">
+    <div class="modal-footer xr-footer">
       <button class="btn-sm" onclick="closeModal('addUserModal')">Cancel</button>
       <button class="btn" onclick="doAddUser()">Create User</button>
     </div>
@@ -507,6 +560,93 @@
   </div>
 </div>
 
+<!-- 3x-ui Login -->
+<div id="xrayLoginModal" class="modal">
+  <div class="modal-box">
+    <h4>3x-ui Login</h4>
+    <p id="xrayLoginMsg" style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.5">Enter the 3x-ui panel credentials. They will be saved after a successful login.</p>
+    <div class="form-row"><label>Username</label><input id="xr_login_user" value="root" autocomplete="username"></div>
+    <div class="form-row"><label>Password</label><input id="xr_login_pass" type="password" autocomplete="current-password" onkeypress="if(event.key==='Enter')submitXrayLogin()"></div>
+    <div id="xrayLoginErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px"></div>
+    <div class="modal-footer">
+      <button class="btn-sm" onclick="closeModal('xrayLoginModal')">Cancel</button>
+      <button class="btn" id="xrayLoginBtn" onclick="submitXrayLogin()">Login</button>
+    </div>
+  </div>
+</div>
+
+<!-- Xray Client -->
+<div id="xrayClientModal" class="modal">
+  <div class="modal-box xr-modal-box">
+    <div class="xr-modal-head">
+      <div>
+        <h4 id="xrayClientModalTitle">Add Xray Client</h4>
+        <p class="xr-modal-sub">Configure access, limits, and inbound attachments for this client.</p>
+      </div>
+    </div>
+    <div class="xr-form-grid">
+      <div class="xr-field xr-span2">
+        <label>Email <span class="xr-req">*</span></label>
+        <input id="xr_email" placeholder="username" autocomplete="off">
+      </div>
+      <div class="xr-field">
+        <label>Traffic Limit</label>
+        <div class="xr-input-suffix">
+          <input id="xr_total" type="number" min="0" step="any" placeholder="0 = unlimited">
+          <span>GB</span>
+        </div>
+      </div>
+      <div class="xr-field">
+        <label>Expiry</label>
+        <input id="xr_expiry" type="datetime-local">
+      </div>
+      <div class="xr-field">
+        <label>Limit IP</label>
+        <input id="xr_limit_ip" type="number" min="0" placeholder="0 = unlimited">
+      </div>
+      <div class="xr-field">
+        <label>Limit Devices (HWID)</label>
+        <input id="xr_limit_hwid" type="number" min="0" placeholder="0 = unlimited">
+      </div>
+      <div class="xr-field">
+        <label>Flow</label>
+        <input id="xr_flow" placeholder="xtls-rprx-vision (optional)">
+      </div>
+      <div class="xr-field">
+        <label>Comment</label>
+        <input id="xr_comment" placeholder="Optional note">
+      </div>
+      <div class="xr-field xr-span2">
+        <label>Inbounds</label>
+        <div id="xrayInboundsChecks" class="xr-inbound-list"></div>
+        <div id="xrayInboundsHint" class="xr-hint"></div>
+      </div>
+    </div>
+    <div class="xr-enable-row">
+      <div>
+        <div class="xr-enable-title">Enabled</div>
+        <div class="xr-enable-sub">Client can connect immediately after saving.</div>
+      </div>
+      <label class="toggle"><input type="checkbox" id="xr_enable" checked><span class="toggle-slider"></span></label>
+    </div>
+    <div class="modal-footer xr-footer">
+      <button class="btn-sm" onclick="closeModal('xrayClientModal')">Cancel</button>
+      <button class="btn" id="xrayClientSaveBtn" onclick="saveXrayClient()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Xray Links -->
+<div id="xrayLinksModal" class="modal">
+  <div class="modal-box" style="max-width:640px">
+    <h4>Client Links: <span id="xrayLinksTitle" style="color:var(--accent);font-family:var(--font-mono);font-size:13px"></span></h4>
+    <div id="xrayLinksBody"></div>
+    <div class="modal-footer">
+      <button class="btn-sm" onclick="closeModal('xrayLinksModal')">Close</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <!-- ── SCRIPTS ────────────────────────────────────────────────────────────── -->
@@ -515,6 +655,7 @@
 <script src="js/dashboard.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/files.js"></script>
+<script src="js/xray.js"></script>
 
 </body>
 </html>
