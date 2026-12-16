@@ -5,7 +5,7 @@ from typing import Optional, Dict, Union, List
 from pathlib import Path
 import logging, traceback
 
-from helpers import monitor
+from helpers import monitor, ssh
 from helpers.deps import CurrentUser, cfg, load_scope, save_scope, load_serverlist, save_serverlist
 
 _BASE_DIR = Path(__file__).resolve().parent.parent
@@ -68,6 +68,14 @@ def system_info(user: CurrentUser):
 def listening_ports(user: CurrentUser):
     return monitor.listening_ports()
 
+def _account_status(username):
+    status, expires = ssh.get_account_info(username)
+    return {
+        "status": status,
+        "expires": expires,
+        "shell": ssh.get_shell(username) if status else None,
+    }
+
 @router.get("/ssh-users")
 def get_ssh_users(user: CurrentUser):
     logged_in = monitor.logged_in_users()
@@ -79,13 +87,17 @@ def get_ssh_users(user: CurrentUser):
             "download":    traffic.get(username, {}).get("download", 0),
             "upload":      traffic.get(username, {}).get("upload", 0),
             "total":       traffic.get(username, {}).get("total", 0),
+            **_account_status(username),
         }
         for username, count in logged_in.items()
     ]
 
 @router.get("/traffic")
 def get_all_traffic(user: CurrentUser):
-    return monitor.all_user_traffic()
+    traffic = monitor.all_user_traffic()
+    for entry in traffic:
+        entry.update(_account_status(entry["username"]))
+    return traffic
 
 
 # ── Speedtest ─────────────────────────────────────────────────────────────────

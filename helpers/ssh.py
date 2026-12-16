@@ -87,6 +87,35 @@ def get_expiry(username):
         return None
 
 
+def get_shell(username):
+    """Return the login shell for a local account, or None if it does not exist."""
+    try:
+        r = subprocess.run(['getent', 'passwd', username], capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            return None
+        parts = r.stdout.strip().split(':')
+        if len(parts) < 7:
+            return None
+        return parts[6] or None
+    except Exception as e:
+        logger.error(f"get_shell '{username}': {e}")
+        return None
+
+
+def get_account_info(username):
+    """Return (status, expires) for a Linux account, or (None, None) if it does not exist."""
+    if not user_exists(username):
+        return None, None
+    expiry = get_expiry(username)
+    if not expiry:
+        return "Active", None
+    try:
+        expired = datetime.date.today() >= datetime.date.fromisoformat(expiry[:10])
+    except ValueError:
+        expired = False
+    return ("Expired" if expired else "Active"), expiry
+
+
 def set_expiry(username, expires_at):
     """Set the account expiry date via chage. Pass None/'' to remove expiry."""
     try:

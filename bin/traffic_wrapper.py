@@ -93,6 +93,10 @@ def _load_cache():
 def _save_cache(data):
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(data))
+    try:
+        os.chmod(CACHE, 0o600)
+    except OSError:
+        pass
 
 def _get_username(uid):
     try:
@@ -159,6 +163,12 @@ def query_all():
 
 def main():
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, 0o700)
+    except OSError:
+        pass
+    if not CACHE.exists():
+        _save_cache({})
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     start_meter()

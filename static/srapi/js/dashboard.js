@@ -332,7 +332,7 @@ async function saveModalTuning() {
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 function showUsersLoading() {
-  document.getElementById('usersBody').innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></td></tr>';
+  document.getElementById('usersBody').innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></td></tr>';
 }
 
 async function loadUsers() {
@@ -374,6 +374,7 @@ async function loadUsers() {
           <td><span class="badge ${u.status === 'Active' ? 'badge-active' : 'badge-inactive'}">${u.status}</span></td>
           <td style="font-family:var(--font-mono);font-size:12px">${u.expires ? u.expires.substring(0,10) : 'Never'}</td>
           <td style="font-size:12px">${u.services && u.services.length ? u.services.join(', ') : '—'}</td>
+          <td style="font-family:var(--font-mono);font-size:12px">${u.shell || '—'}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${connDisplay}</span></td>
           <td style="font-size:12px">${_fmtBytes(u.download || 0)}</td>
           <td style="font-size:12px">${_fmtBytes(u.upload || 0)}</td>
@@ -400,14 +401,25 @@ async function loadUsers() {
           connections: (sshByUsername.get(t.username) || {}).connections || 0,
           download: t.download || 0,
           upload: t.upload || 0,
+          status: t.status,
+          expires: t.expires,
+          shell: t.shell,
         });
       }
     }
     for (const s of nonDbUsers.values()) {
+      const statusBadge = s.status
+        ? `<span class="badge ${s.status === 'Active' ? 'badge-active' : 'badge-inactive'}">${s.status}</span>`
+        : '—';
+      const expiryText = s.expires ? s.expires.substring(0,10) : (s.status ? 'Never' : '—');
       rows.push(`
-        <tr style="opacity:0.5" title="Not in users file">
+        <tr style="opacity:0.75" title="Not in users file (Linux account)">
           <td><strong style="font-family:var(--font-mono)">${s.username}</strong></td>
-          <td colspan="4" style="text-align:center">System/SSH User Only</td>
+          <td>—</td>
+          <td>${statusBadge}</td>
+          <td style="font-family:var(--font-mono);font-size:12px">${expiryText}</td>
+          <td style="font-size:12px">${s.status ? 'ssh' : '—'}</td>
+          <td style="font-family:var(--font-mono);font-size:12px">${s.shell || '—'}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${s.connections}</span></td>
           <td>${_fmtBytes(s.download || 0)}</td>
           <td>${_fmtBytes(s.upload || 0)}</td>
@@ -419,7 +431,7 @@ async function loadUsers() {
     // 3. Render to DOM
     const bodyEl = document.getElementById('usersBody');
     if (bodyEl) {
-        bodyEl.innerHTML = rows.join('') || '<tr><td colspan="9" class="empty-state">No users found</td></tr>';
+        bodyEl.innerHTML = rows.join('') || '<tr><td colspan="10" class="empty-state">No users found</td></tr>';
     }
 
     const countEl = document.getElementById('userCount');
@@ -430,7 +442,7 @@ async function loadUsers() {
   } catch (e) {
     console.error('loadUsers error:', e);
     const bodyEl = document.getElementById('usersBody');
-    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="9" style="color:var(--red)">Error: ${e.message}</td></tr>`;
+    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="10" style="color:var(--red)">Error: ${e.message}</td></tr>`;
   }
 }
 
@@ -497,6 +509,7 @@ async function openUserPanel(username) {
     <div class="info-item"><div class="lbl">Expiry</div><div class="val">${u.expires?u.expires.substring(0,10):'Never'}</div></div>
     <div class="info-item"><div class="lbl">Max Logins</div><div class="val">${u.max_logins||'∞'}</div></div>
     <div class="info-item"><div class="lbl">Services</div><div class="val">${u.services && u.services.length ? u.services.join(', ') : '—'}</div></div>
+    <div class="info-item"><div class="lbl">Shell</div><div class="val">${u.shell||'—'}</div></div>
     <div class="info-item"><div class="lbl">Connections</div><div class="val connections-val">${u.connections||0}</div></div>
   `;
   const isActive = u.status === 'Active';

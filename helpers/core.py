@@ -211,6 +211,7 @@ def _build_user(username, password):
     linux = ssh.user_exists(username)
     expiry = ssh.get_expiry(username) if linux else None
     max_logins = ssh.get_maxlogins(username) if linux else None
+    shell = ssh.get_shell(username) if linux else None
     services = []
     if linux:
         services.append("ssh")
@@ -222,6 +223,7 @@ def _build_user(username, password):
         expires=expiry,
         max_logins=max_logins,
         services=sorted(services),
+        shell=shell,
         status="Expired" if _is_expired(expiry) else "Active",
     )
 
