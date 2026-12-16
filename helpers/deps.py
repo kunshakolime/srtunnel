@@ -22,7 +22,6 @@ def load_config():
         raise RuntimeError(f"Missing config file: {path}")
     app = (yaml.safe_load(path.read_text()) or {}).get("telegram_bot", {})
     return {
-        "DB_FILE":          app.get("db_file", "users.db"),
         "CONFIG_FILE":      app.get("config_file", "./configs/zivpn.json"),
         "DEFAULT_PASSWORD": app.get("default_password", "123"),
         "DOMAIN":           app.get("domain", ""),

@@ -391,11 +391,11 @@ async function runSpeedtest() {
 
 async function downloadBackup() {
   const res = await apiFetch('/api/backup');
-  if (!res.ok) { toast('Database not found on server', 'err'); return; }
+  if (!res.ok) { toast('Users file not found on server', 'err'); return; }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = 'users.db'; a.click();
+  a.href = url; a.download = 'users'; a.click();
   URL.revokeObjectURL(url);
   toast('Download started');
 }
@@ -403,18 +403,17 @@ async function downloadBackup() {
 async function handleDb(mode) {
   const inputId = mode === 'restore' ? 'dbFileRestore' : 'dbFileMerge';
   const file = document.getElementById(inputId).files[0];
-  if (!file) { toast('Select a .db file first', 'err'); return; }
-  if (!file.name.endsWith('.db')) { toast('File must be a .db file', 'err'); return; }
-  const endpoint = mode === 'restore' ? '/api/restore-db' : '/api/merge-db';
+  if (!file) { toast('Select a users file first', 'err'); return; }
+  const endpoint = mode === 'restore' ? '/api/restore-users' : '/api/merge-users';
   const label = mode === 'restore' ? 'Replace' : 'Merge';
-  if (mode === 'restore' && !confirm('This will REPLACE the current database. Are you sure?')) return;
+  if (mode === 'restore' && !confirm('This will REPLACE the current users file. Are you sure?')) return;
 
   const formData = new FormData();
   formData.append('file', file);
   const res = await apiFetch(endpoint, { method: 'POST', body: formData });
   const d = await res.json();
   if (!res.ok) { toast(d.detail || 'Error', 'err'); return; }
-  toast(`Database ${label === 'Replace' ? 'restored' : 'merged'} successfully`);
+  toast(`Users file ${label === 'Replace' ? 'restored' : 'merged'} successfully`);
   document.getElementById(inputId).value = '';
 }
 

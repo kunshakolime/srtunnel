@@ -20,7 +20,8 @@ logger = logging.getLogger(__name__)
 
 _ip_cache = {"ip": None, "ts": 0}
 
-TRAFFIC_CACHE = Path(__file__).resolve().parent.parent / "data" / "traffic_totals.json"
+CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
+TRAFFIC_CACHE = CONFIG_DIR / "traffic_totals.json"
 
 
 # ── Connection tracking ───────────────────────────────────────────────────────

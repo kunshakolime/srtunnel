@@ -332,7 +332,7 @@ async function saveModalTuning() {
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 function showUsersLoading() {
-  document.getElementById('usersBody').innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></td></tr>';
+  document.getElementById('usersBody').innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></td></tr>';
 }
 
 async function loadUsers() {
@@ -361,7 +361,7 @@ async function loadUsers() {
       return b;
     }
 
-    // 1. Process Database Users
+    // 1. Process Users
     for (const u of users) {
       const conns = u.connections || 0;
       const max = u.max_logins;
@@ -372,16 +372,13 @@ async function loadUsers() {
           <td><strong style="font-family:var(--font-mono)">${u.username}</strong></td>
           <td><code>${u.password}</code></td>
           <td><span class="badge ${u.status === 'Active' ? 'badge-active' : 'badge-inactive'}">${u.status}</span></td>
-          <td><span class="badge ${u.temporary ? 'badge-temp' : 'badge-perm'}">${u.temporary ? 'Temp' : 'Perm'}</span></td>
           <td style="font-family:var(--font-mono);font-size:12px">${u.expires ? u.expires.substring(0,10) : 'Never'}</td>
           <td style="font-size:12px">${u.services && u.services.length ? u.services.join(', ') : '—'}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${connDisplay}</span></td>
           <td style="font-size:12px">${_fmtBytes(u.download || 0)}</td>
           <td style="font-size:12px">${_fmtBytes(u.upload || 0)}</td>
-          <td style="font-family:var(--font-mono);font-size:11px">${u.uuid ? u.uuid.substring(0,8) + '...' : '—'}</td>
           <td onclick="event.stopPropagation()">
             <div style="display:flex;gap:6px">
-              <button class="btn-sm btn-icon" onclick="copyToClipboard('${u.uuid || ''}')">📋</button>
               <button class="btn-danger btn-icon" onclick="deleteUser('${u.username}')">✕</button>
             </div>
           </td>
@@ -389,7 +386,7 @@ async function loadUsers() {
       `);
     }
 
-    // 2. Process System/SSH-only Users (those not in DB, online or offline)
+    // 2. Process System/SSH-only Users (those not in the users file, online or offline)
     const nonDbUsers = new Map();
     for (const s of sshUsersArr) {
       if (!dbUsernames.has(s.username)) {
@@ -408,13 +405,12 @@ async function loadUsers() {
     }
     for (const s of nonDbUsers.values()) {
       rows.push(`
-        <tr style="opacity:0.5" title="Not in database">
+        <tr style="opacity:0.5" title="Not in users file">
           <td><strong style="font-family:var(--font-mono)">${s.username}</strong></td>
-          <td colspan="5" style="text-align:center">System/SSH User Only</td>
+          <td colspan="4" style="text-align:center">System/SSH User Only</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${s.connections}</span></td>
           <td>${_fmtBytes(s.download || 0)}</td>
           <td>${_fmtBytes(s.upload || 0)}</td>
-          <td>—</td>
           <td>—</td>
         </tr>
       `);
@@ -423,7 +419,7 @@ async function loadUsers() {
     // 3. Render to DOM
     const bodyEl = document.getElementById('usersBody');
     if (bodyEl) {
-        bodyEl.innerHTML = rows.join('') || '<tr><td colspan="11" class="empty-state">No users found</td></tr>';
+        bodyEl.innerHTML = rows.join('') || '<tr><td colspan="9" class="empty-state">No users found</td></tr>';
     }
 
     const countEl = document.getElementById('userCount');
@@ -434,7 +430,7 @@ async function loadUsers() {
   } catch (e) {
     console.error('loadUsers error:', e);
     const bodyEl = document.getElementById('usersBody');
-    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="11" style="color:var(--red)">Error: ${e.message}</td></tr>`;
+    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="9" style="color:var(--red)">Error: ${e.message}</td></tr>`;
   }
 }
 
@@ -458,7 +454,6 @@ async function doAddUser() {
     password: document.getElementById('nu_password').value || null,
     days: isNaN(days) ? null : days,
     max_logins: isNaN(maxl) ? null : maxl,
-    temporary: document.getElementById('nu_temp').checked,
     services: services.length > 0 ? services : null
   };
   if (!body.username) { toast('Username required', 'err'); return; }
@@ -473,7 +468,6 @@ async function doAddUser() {
   document.getElementById('nu_maxlogins').value = '';
   document.getElementById('nu_svc_ssh').checked = true;
   document.getElementById('nu_svc_zivpn').checked = true;
-  document.getElementById('nu_temp').checked = false;
   loadUsers();
 }
 
@@ -497,7 +491,6 @@ async function openUserPanel(username) {
   document.getElementById('panel_username').textContent = u.username;
   document.getElementById('panel_badges').innerHTML = `
     <span class="badge ${u.status==='Active'?'badge-active':'badge-inactive'}" style="margin-right:6px">${u.status}</span>
-    <span class="badge ${u.temporary?'badge-temp':'badge-perm'}">${u.temporary?'Temporary':'Permanent'}</span>
   `;
   document.getElementById('panel_info').innerHTML = `
     <div class="info-item"><div class="lbl">Password</div><div class="val">${u.password}</div></div>
@@ -507,13 +500,11 @@ async function openUserPanel(username) {
     <div class="info-item"><div class="lbl">Connections</div><div class="val connections-val">${u.connections||0}</div></div>
   `;
   const isActive = u.status === 'Active';
-  const isTemp = u.temporary;
   document.getElementById('panel_actions').innerHTML = `
     <button class="btn-sm" onclick="openPwdModal('${u.username}')">🔑 Password</button>
     <button class="btn-sm" onclick="openExpiryModal('${u.username}')">📅 Expiry</button>
     <button class="btn-sm" onclick="openMaxlogModal('${u.username}',${u.max_logins||0})">🔒 Max Logins</button>
     <button class="btn-sm" onclick="openServicesModal('${u.username}')">🔌 Services</button>
-    <button class="btn-sm" onclick="doToggleTemp('${u.username}')">${isTemp?'→ Permanent':'→ Temporary'}</button>
     <button class="${isActive?'btn-danger':'btn-green'}" onclick="doToggleActive('${u.username}',${isActive})">
       ${isActive?'⏸ Deactivate':'▶ Activate'}
     </button>
@@ -601,13 +592,7 @@ async function doSetMaxlogins() {
   loadUsers();
 }
 
-// ── Toggle Temp / Active ──────────────────────────────────────────────────────
-
-async function doToggleTemp(username) {
-  const res = await apiFetch(`/api/users/${username}/toggle-temporary`, { method: 'POST' });
-  const d = await res.json();
-  if (res.ok) { toast(`${username} → ${d.temporary ? 'Temporary' : 'Permanent'}`); openUserPanel(username); loadUsers(); }
-}
+// ── Toggle Active ─────────────────────────────────────────────────────────────
 
 async function doToggleActive(username, isActive) {
   const ep = isActive ? 'deactivate' : 'activate';
@@ -649,23 +634,4 @@ async function doSaveServices() {
   closeModal('servicesModal');
   if (currentPanelUser === username) openUserPanel(username);
   loadUsers();
-}
-
-// ── Utilities ─────────────────────────────────────────────────────────────────
-
-async function copyToClipboard(text) {
-  if (!text) { toast('No UUID to copy', 'err'); return; }
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('UUID copied to clipboard');
-  } catch (e) {
-    // Fallback for older browsers
-    const textArea = document.createElement('textarea');
-    textArea.value = text;
-    document.body.appendChild(textArea);
-    textArea.select();
-    document.execCommand('copy');
-    document.body.removeChild(textArea);
-    toast('UUID copied to clipboard');
-  }
 }

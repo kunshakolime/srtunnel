@@ -322,22 +322,19 @@ def fmt_user(u: dict) -> str:
     return (f"{icon} *{u['username']}*\n\n"
             f"`{u['password']}`\n"
             f"Expires: {expires}\n"
-            f"{'Temporary' if u.get('temporary') else 'Permanent'}\n"
             f"Connections: {conns}{limit}"
             f"{svc_str}")
 
 
-def kb_user_actions(username: str, is_temp: bool, is_active: bool) -> InlineKeyboardMarkup:
+def kb_user_actions(username: str, is_active: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🔑 Password",   callback_data=f"pwd_{username}"),
          InlineKeyboardButton("⏰ Expiry",     callback_data=f"exp_{username}")],
         [InlineKeyboardButton("🔒 Max Logins", callback_data=f"maxlog_{username}"),
-         InlineKeyboardButton("→ Permanent" if is_temp else "→ Temporary",
-                              callback_data=f"toggle_{username}")],
-        [InlineKeyboardButton("⏸ Deactivate" if is_active else "▶️ Reactivate",
-                              callback_data=f"{'deact' if is_active else 'react'}_{username}"),
-         InlineKeyboardButton("🗑 Delete",     callback_data=f"del_{username}")],
-        [InlineKeyboardButton("🔙 Users",      callback_data="manage_users")],
+         InlineKeyboardButton("⏸ Deactivate" if is_active else "▶️ Reactivate",
+                              callback_data=f"{'deact' if is_active else 'react'}_{username}")],
+        [InlineKeyboardButton("🗑 Delete",     callback_data=f"del_{username}"),
+         InlineKeyboardButton("🔙 Users",      callback_data="manage_users")],
     ])
 
 
@@ -351,7 +348,7 @@ async def show_user(q, server: dict, username: str, context=None):
         return
     await q.edit_message_text(fmt_user(u), parse_mode="Markdown",
                               reply_markup=kb_user_actions(
-                                  username, u.get("temporary"), u.get("status") == "Active"))
+                                  username, u.get("status") == "Active"))
 
 
 # ── Commands ──────────────────────────────────────────────────────────────────
@@ -573,31 +570,31 @@ async def _dispatch(q, update, context, uid, server, sess, data, leave_menu):  #
         leave_menu()
         await q.edit_message_text(
             "*💾 Backup & Restore*", parse_mode="Markdown",
-            reply_markup=kb([("📤 Download DB",  "backup_send")],
-                            [("♻️ Restore DB",    "backup_restore")],
-                            [("🔁 Merge DB",      "backup_merge")],
-                            [("🔙 Menu",          "back_to_menu")]))
+            reply_markup=kb([("📤 Download Users File", "backup_send")],
+                            [("♻️ Replace Users File",  "backup_restore")],
+                            [("🔁 Merge Users File",    "backup_merge")],
+                            [("🔙 Menu",                "back_to_menu")]))
 
     elif data == "backup_send":
         raw = await api_get(server, "/api/backup")
         await q.message.reply_document(
             document=io.BytesIO(raw if isinstance(raw, bytes) else b""),
-            filename="users.db",
-            caption=f"📦 `{server['name']}` — users.db", parse_mode="Markdown")
+            filename="users",
+            caption=f"📦 `{server['name']}` — users", parse_mode="Markdown")
         await show_menu(update, context)
 
     elif data == "backup_restore":
         leave_menu()
         context.user_data["action"] = "restore_db"
         await q.edit_message_text(
-            "*♻️ Restore DB*\n\nSend a `users.db` file.\n⚠️ This *replaces* the current database.\n\n/cancel to abort",
+            "*♻️ Replace Users File*\n\nSend a users file (`username:password` per line).\n⚠️ This *replaces* the current users file.\n\n/cancel to abort",
             parse_mode="Markdown", reply_markup=kb_menu())
 
     elif data == "backup_merge":
         leave_menu()
         context.user_data["action"] = "merge_db"
         await q.edit_message_text(
-            "*🔁 Merge DB*\n\nSend a `users.db` file — users will be merged in.\n\n/cancel to abort",
+            "*🔁 Merge Users File*\n\nSend a users file — entries will be merged in.\n\n/cancel to abort",
             parse_mode="Markdown", reply_markup=kb_menu())
 
     # ══════════════════════════════════════════════════════════════════════════
@@ -612,11 +609,10 @@ async def _dispatch(q, update, context, uid, server, sess, data, leave_menu):  #
         msg = "*All Users*\n\n"
         for i, u in enumerate(users, 1):
             icon = "✅" if u.get("status") == "Active" else "❌"
-            temp = "⏱" if u.get("temporary") else ""
             c    = u.get("connections", 0)
             ml   = u.get("max_logins")
             conn = f"{c}/{ml}🔌" if ml else f"{c}🔌"
-            msg += f"`{i:02d}` {icon}{temp} {conn} `{u['username']}` • `{u['password']}`\n"
+            msg += f"`{i:02d}` {icon} {conn} `{u['username']}` • `{u['password']}`\n"
         msg += f"\n*Total: {len(users)}*"
         rows = [
             [InlineKeyboardButton(str(n), callback_data=f"usernum_{n}")
@@ -636,11 +632,6 @@ async def _dispatch(q, update, context, uid, server, sess, data, leave_menu):  #
 
     elif data.startswith("select_"):
         await show_user(q, server, data[7:], context)
-
-    elif data.startswith("toggle_"):
-        un = data[7:]
-        await api_post(server, f"/api/users/{un}/toggle-temporary")
-        await show_user(q, server, un, context)
 
     elif data.startswith("maxlog_"):
         un  = data[7:]
@@ -1010,19 +1001,17 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message.document:
         if action not in ("restore_db", "merge_db"):
             await update.message.reply_text("❌ Unexpected file", reply_markup=kb_menu()); return
-        if not update.message.document.file_name.endswith(".db"):
-            await update.message.reply_text("❌ Send a .db file", reply_markup=kb_menu()); return
         tg_file = await update.message.document.get_file()
         buf = io.BytesIO()
         await tg_file.download_to_memory(buf); buf.seek(0)
-        endpoint = "/api/restore-db" if action == "restore_db" else "/api/merge-db"
+        endpoint = "/api/restore-users" if action == "restore_db" else "/api/merge-users"
         try:
             form = aiohttp.FormData()
-            form.add_field("file", buf, filename="users.db",
+            form.add_field("file", buf, filename="users",
                            content_type="application/octet-stream")
             await api_post(server, endpoint, data=form)
             verb = "Restored" if action == "restore_db" else "Merged"
-            await update.message.reply_text(f"✅ Database {verb}", reply_markup=kb_menu())
+            await update.message.reply_text(f"✅ Users file {verb}", reply_markup=kb_menu())
         except ApiError as e:
             await update.message.reply_text(f"❌ {e.detail}", reply_markup=kb_menu())
         context.user_data.clear(); return
@@ -1038,13 +1027,13 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
 
 
-async def _finish_add_user(update, server, username, days, temporary, password, max_logins):
-    payload = {"username": username, "temporary": temporary}
+async def _finish_add_user(update, server, username, days, password, max_logins):
+    payload = {"username": username}
     if days:       payload["days"]       = days
     if password:   payload["password"]   = password
     if max_logins: payload["max_logins"] = max_logins
     r = await api_post(server, "/api/users", json=payload)
-    msg = (f"✅ *{'Temp' if temporary else 'User'} Added*\n\n"
+    msg = (f"✅ *User Added*\n\n"
            f"`{r['username']}` • `{r['password']}`\n"
            f"Expires: {r.get('expires') or 'Never'}")
     if r.get("max_logins"): msg += f"\nMax Logins: {r['max_logins']}"
@@ -1064,8 +1053,8 @@ async def _handle_text(update, context, uid, server, sess, action, text):  # noq
             f"*➕ Add User — Step 2/2*\n\n"
             f"Username: `{username}`\n\n"
             "Send options or type `skip`:\n"
-            "`[days] [temp] [pwd:pass] [limit:N]`\n\n"
-            "Examples:\n`30`\n`7 temp`\n`pwd:secret`\n`limit:2`\n"
+            "`[days] [pwd:pass] [limit:N]`\n\n"
+            "Examples:\n`30`\n`pwd:secret`\n`limit:2`\n"
             "`30 pwd:mypass limit:3`\n\n/cancel to go back",
             parse_mode="Markdown", reply_markup=kb_menu())
 
@@ -1075,10 +1064,10 @@ async def _handle_text(update, context, uid, server, sess, action, text):  # noq
             await update.message.reply_text("❌ Session expired"); context.user_data.clear(); return
 
         if text.lower() in ("skip", "none", "-"):
-            days, temporary, password, max_logins = None, False, None, None
+            days, password, max_logins = None, None, None
         else:
             parts = text.split()
-            days, temporary, password, max_logins = None, False, None, None
+            days, password, max_logins = None, None, None
             rest = []
             for p in parts:
                 if   p.startswith("pwd:"):   password = p[4:]
@@ -1089,12 +1078,9 @@ async def _handle_text(update, context, uid, server, sess, action, text):  # noq
             if rest:
                 try: days = int(rest[0])
                 except ValueError:
-                    if rest[0].lower() in ("temp","temporary","t"): temporary = True
-                    else: await update.message.reply_text("❌ Invalid format"); return
-            if len(rest) >= 2 and rest[1].lower() in ("temp","temporary","t"):
-                temporary = True
+                    await update.message.reply_text("❌ Invalid format"); return
 
-        await _finish_add_user(update, server, username, days, temporary, password, max_logins)
+        await _finish_add_user(update, server, username, days, password, max_logins)
         context.user_data.clear()
 
     elif action == "set_maxlogins":

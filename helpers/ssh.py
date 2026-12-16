@@ -1,8 +1,9 @@
 """
 helpers/ssh.py
-Linux SSH user management: create, delete, update password, session handling.
+Linux SSH user management: create, delete, update password, expiry, session handling.
 """
 
+import datetime
 import subprocess
 import logging
 
@@ -39,12 +40,13 @@ def create_user(username, password, max_logins=None):
 def delete_user(username):
     """Kill all sessions and remove the Linux user."""
     try:
-        for pat in [f'sshd: {username}', f'dropbear.*{username}']:
-            subprocess.run(['pkill', '-KILL', '-f', pat], check=False)
-        subprocess.run(['pkill', '-KILL', '-u', username], check=False)
-        subprocess.run(['userdel', username], check=True)
+        if user_exists(username):
+            for pat in [f'sshd: {username}', f'dropbear.*{username}']:
+                subprocess.run(['pkill', '-KILL', '-f', pat], check=False)
+            subprocess.run(['pkill', '-KILL', '-u', username], check=False)
+            subprocess.run(['userdel', username], check=True)
+            logger.info(f"Deleted user '{username}'")
         set_maxlogins(username, None)
-        logger.info(f"Deleted user '{username}'")
         return True
     except Exception as e:
         logger.error(f"delete_user '{username}': {e}")
@@ -62,6 +64,70 @@ def update_password(username, password):
     except Exception as e:
         logger.error(f"update_password '{username}': {e}")
         return False
+
+
+def get_expiry(username):
+    """Read the account expiry date from shadow. Returns YYYY-MM-DD or None."""
+    try:
+        r = subprocess.run(['getent', 'shadow', username], capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            return None
+        parts = r.stdout.strip().split(':')
+        if len(parts) < 8:
+            return None
+        raw = parts[7].strip()
+        if not raw:
+            return None
+        days = int(raw)
+        if days <= 0:
+            return None
+        return (datetime.date(1970, 1, 1) + datetime.timedelta(days=days)).isoformat()
+    except Exception as e:
+        logger.error(f"get_expiry '{username}': {e}")
+        return None
+
+
+def set_expiry(username, expires_at):
+    """Set the account expiry date via chage. Pass None/'' to remove expiry."""
+    try:
+        if not expires_at:
+            val = "-1"
+        elif isinstance(expires_at, str):
+            val = expires_at[:10]
+        else:
+            val = expires_at.strftime("%Y-%m-%d")
+        r = subprocess.run(['chage', '-E', val, username],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            logger.error(f"set_expiry '{username}' ({val}): {r.stderr.strip()}")
+            return False
+        logger.info(f"Expiry set for '{username}': {val}")
+        return True
+    except Exception as e:
+        logger.error(f"set_expiry '{username}': {e}")
+        return False
+
+
+def get_maxlogins(username):
+    """Read the user's maxlogins limit from limits.conf (None = unlimited)."""
+    try:
+        with open(LIMITS_CONF) as f:
+            for line in f:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                parts = stripped.split()
+                if len(parts) >= 4 and parts[0] == username and parts[2] == "maxlogins":
+                    try:
+                        n = int(parts[3]) - 1
+                        return n if n > 0 else None
+                    except ValueError:
+                        pass
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        logger.error(f"get_maxlogins '{username}': {e}")
+    return None
 
 
 def set_maxlogins(username, limit):

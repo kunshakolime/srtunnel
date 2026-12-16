@@ -35,7 +35,6 @@ routing:
       dport: "20000-30000"
       redirect: 36712
 telegram_bot:
-  db_file: "users.db"
   config_file: "./configs/zivpn.json"
   default_password: "123"
   token: ""                              # ← put your Telegram bot token here

@@ -16,7 +16,6 @@ class CreateUserRequest(BaseModel):
     username:      str
     password:      Optional[str]       = None
     days:          Optional[int]       = None
-    temporary:     Optional[bool]      = False
     max_logins:    Optional[int]       = None
     services:      Optional[list[str]] = None
 
@@ -68,15 +67,17 @@ def create_user(data: CreateUserRequest, user: CurrentUser):
         max_logins = scope_max
 
     ok, password, expires, linux_ok, err = core.add_user(
-        data.username, data.password, days, data.temporary, max_logins, data.services
+        data.username, data.password, days, max_logins, data.services
     )
     if not ok:
         detail = {
             "password_exists":   "Password already in use",
-            "username_exists":   "Username already exists in database",
+            "username_exists":   "Username already exists in users file",
             "ssh_user_exists":   "SSH user already exists on system",
             "root_forbidden":    "Cannot create root user",
             "ssh_create_failed": "Failed to create SSH user",
+            "invalid_input":     "Invalid username or password",
+            "write_failed":      "Failed to write users file",
         }.get(err, "Failed to create user")
         logger.warning("create_user failed for %r: %s (err=%s)", data.username, detail, err)
         raise HTTPException(status_code=400, detail=detail)
@@ -92,7 +93,6 @@ def create_user(data: CreateUserRequest, user: CurrentUser):
         "username":   data.username,
         "password":   password,
         "expires":    expires[:10] if expires else None,
-        "temporary":  data.temporary,
         "max_logins": max_logins,
         "services":   user_obj.get("services", []) if user_obj else [],
         "linux_ok":   linux_ok,
@@ -160,15 +160,6 @@ def deactivate_user(username: str, user: CurrentUser):
     core.set_active(username, False)
     logger.info("User deactivated: %s by %s", username, user)
     return {"username": username, "status": "Inactive"}
-
-@router.post("/users/{username}/toggle-temporary")
-def toggle_temporary(username: str, user: CurrentUser):
-    core.toggle_temporary(username)
-    u = core.get_user(username)
-    if not u:
-        raise HTTPException(status_code=404, detail="User not found")
-    logger.info("Toggled temporary: %s → %s by %s", username, u["temporary"], user)
-    return {"username": username, "temporary": u["temporary"]}
 
 @router.post("/users/{username}/services")
 def set_user_services(username: str, data: SetServicesRequest, user: CurrentUser):

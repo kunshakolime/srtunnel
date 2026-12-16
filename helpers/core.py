@@ -1,5 +1,8 @@
-import sqlite3, datetime, random, string, os, shutil, logging, uuid
-from contextlib import contextmanager
+import datetime
+import logging
+import os
+import random
+import string
 from pathlib import Path
 
 from helpers import ssh, zivpn
@@ -12,6 +15,9 @@ cfg = {}
 
 ALL_SERVICES = {"ssh", "zivpn"}
 
+CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
+USERS_FILE = CONFIG_DIR / "users"
+
 def init(config: dict):
     """Call this once at startup with the loaded config dict."""
     cfg.update(config)
@@ -20,143 +26,148 @@ def _c(key, default=None):
     return cfg.get(key, default)
 
 
+# ── Users file ────────────────────────────────────────────────────────────────
+
+def _ensure_dir():
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, 0o700)
+    except OSError:
+        pass
+
+
+def _read_users() -> dict[str, str]:
+    users: dict[str, str] = {}
+    try:
+        text = USERS_FILE.read_text()
+    except FileNotFoundError:
+        return users
+    except Exception as e:
+        logger.error("read users file: %s", e)
+        return users
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            continue
+        username, password = line.split(":", 1)
+        username = username.strip()
+        if username:
+            users[username] = password
+    return users
+
+
+def _write_users(users: dict[str, str]) -> bool:
+    try:
+        _ensure_dir()
+        content = "".join(f"{u}:{p}\n" for u, p in users.items())
+        tmp = USERS_FILE.with_name(USERS_FILE.name + ".tmp")
+        tmp.write_text(content)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, USERS_FILE)
+        return True
+    except Exception as e:
+        logger.error("write users file: %s", e)
+        return False
+
+
+def parse_users_text(text: str) -> dict[str, str]:
+    """Parse an uploaded users file (`username:password` per line)."""
+    users: dict[str, str] = {}
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            raise ValueError(f"line {lineno}: expected username:password")
+        username, password = line.split(":", 1)
+        username = username.strip()
+        if not username or not password:
+            raise ValueError(f"line {lineno}: empty username or password")
+        if ":" in password or "\n" in password or "\r" in password:
+            raise ValueError(f"line {lineno}: invalid password")
+        if username.lower() == "root":
+            raise ValueError(f"line {lineno}: root user is not allowed")
+        users[username] = password
+    return users
+
+
+def init_store():
+    """Ensure the config directory and users file exist."""
+    _ensure_dir()
+    if not USERS_FILE.exists():
+        _write_users({})
+
+
 # ── Service helpers ───────────────────────────────────────────────────────────
 
-def _pack_services(services) -> str:
-    """Normalise a list/set/str of service names to a sorted comma string."""
+def _parse_services(services) -> set[str]:
+    """Normalise a list/set/str of service names. None or '' means all services."""
+    if services is None:
+        return set(ALL_SERVICES)
     if isinstance(services, str):
         parts = {s.strip().lower() for s in services.split(",") if s.strip()}
+        if not parts:
+            return set(ALL_SERVICES)
     else:
-        parts = {s.strip().lower() for s in (services or [])}
-    valid = parts & ALL_SERVICES
-    return ",".join(sorted(valid)) if valid else ",".join(sorted(ALL_SERVICES))
-
-def _unpack_services(value: str | None) -> set[str]:
-    """Parse stored comma string back to a set.  None → all services."""
-    if not value:
-        return set(ALL_SERVICES)
-    return {s.strip().lower() for s in value.split(",") if s.strip()}
+        parts = {str(s).strip().lower() for s in services if str(s).strip()}
+    return parts & ALL_SERVICES
 
 
-# ── Database ──────────────────────────────────────────────────────────────────
-
-@contextmanager
-def db_conn(commit=True):
-    conn = sqlite3.connect(_c("DB_FILE", "users.db"))
-    try:
-        yield conn.cursor()
-        if commit:
-            conn.commit()
-    finally:
-        conn.close()
+def _zivpn_path():
+    return _c("CONFIG_FILE", "./configs/zivpn.json")
 
 
-def init_db():
-    with db_conn() as c:
-        c.execute('''CREATE TABLE IF NOT EXISTS users (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            username    TEXT UNIQUE,
-            password    TEXT UNIQUE,
-            created_at  TEXT,
-            expires_at  TEXT,
-            temporary   INTEGER DEFAULT 0,
-            max_logins  INTEGER DEFAULT NULL,
-            services    TEXT    DEFAULT NULL,
-            uuid        TEXT    DEFAULT NULL
-        )''')
+def _zivpn_passwords() -> set[str]:
+    data = zivpn.read(_zivpn_path())
+    return set((data.get("auth") or {}).get("config") or [])
 
-        # Migration: add services column to existing databases
-        c.execute("PRAGMA table_info(users)")
-        cols = [row[1] for row in c.fetchall()]
-        if "services" not in cols:
-            c.execute("ALTER TABLE users ADD COLUMN services TEXT DEFAULT NULL")
-            # Existing users were ssh+zivpn only (xray didn't exist yet)
-            c.execute("UPDATE users SET services = 'ssh,zivpn' WHERE services IS NULL")
-        
-        # Migration: add uuid column to existing databases
-        if "uuid" not in cols:
-            c.execute("ALTER TABLE users ADD COLUMN uuid TEXT DEFAULT NULL")
-            # Generate UUIDs for existing users
-            import uuid
-            c.execute("SELECT id FROM users WHERE uuid IS NULL")
-            for (user_id,) in c.fetchall():
-                c.execute("UPDATE users SET uuid = ? WHERE id = ?", (str(uuid.uuid4()), user_id))
+
+def _zivpn_has(password) -> bool:
+    return bool(password) and password in _zivpn_passwords()
+
+
+def _zivpn_add(password):
+    if not password:
+        return
+    pws = _zivpn_passwords()
+    if password not in pws:
+        pws.add(password)
+        zivpn.set_passwords(_zivpn_path(), list(pws), _c("DEFAULT_PASSWORD", "123"))
+
+
+def _zivpn_remove(password):
+    if not password:
+        return
+    pws = _zivpn_passwords()
+    if password in pws:
+        pws.discard(password)
+        zivpn.set_passwords(_zivpn_path(), list(pws), _c("DEFAULT_PASSWORD", "123"))
+
+
+def _zivpn_replace(old, new):
+    if not old or not new or old == new:
+        return
+    pws = _zivpn_passwords()
+    if old in pws:
+        pws.discard(old)
+        pws.add(new)
+        zivpn.set_passwords(_zivpn_path(), list(pws), _c("DEFAULT_PASSWORD", "123"))
 
 
 # ── Sync ──────────────────────────────────────────────────────────────────────
 
 def sync():
-    """
-    Expire temp users, then reconcile each service against the DB.
-
-    Per-service routing:
-      ssh   — ssh.create_user / delete_user / set_maxlogins
-      zivpn — zivpn.set_passwords  (pushes the full active password list)
-      xray  — xray.sync_users_to_inbound  (diffs against live inbound)
-    """
-    now = datetime.datetime.now().isoformat()
-
-    with db_conn() as c:
-        # ── Expire & delete temporary users ──────────────────────────────────
-        c.execute(
-            "SELECT username FROM users WHERE temporary=1 AND expires_at IS NOT NULL AND expires_at < ?",
-            (now,),
-        )
-        expired_temp = [r[0] for r in c.fetchall()]
-        c.execute(
-            "DELETE FROM users WHERE temporary=1 AND expires_at IS NOT NULL AND expires_at < ?",
-            (now,),
-        )
-        deleted = c.rowcount
-
-        # ── Non-temporary expired users (clean up system accounts) ────────────
-        c.execute(
-            "SELECT username FROM users WHERE expires_at IS NOT NULL AND expires_at < ?",
-            (now,),
-        )
-        all_expired = [r[0] for r in c.fetchall()]
-
-        # ── Active users with their service tags ──────────────────────────────
-        c.execute(
-            "SELECT username, password, max_logins, services, uuid "
-            "FROM users WHERE expires_at IS NULL OR expires_at > ?",
-            (now,),
-        )
-        active = {
-            u: {"password": p, "max_logins": m, "services": _unpack_services(s), "uuid": uuid_val}
-            for u, p, m, s, uuid_val in c.fetchall()
-        }
-
-    # ── SSH cleanup ───────────────────────────────────────────────────────────
-    for u in expired_temp:
-        ssh.delete_user(u)
-    for u in all_expired:
-        if ssh.user_exists(u):
-            ssh.delete_user(u)
-
-    # ── SSH provisioning ──────────────────────────────────────────────────────
-    ssh_active   = {u: d for u, d in active.items() if "ssh"   in d["services"]}
-    zivpn_active = {u: d for u, d in active.items() if "zivpn" in d["services"]}
-
-    for u, d in ssh_active.items():
-        if not ssh.user_exists(u):
-            ssh.create_user(u, d["password"], d["max_logins"])
-        elif d["max_logins"]:
-            ssh.set_maxlogins(u, d["max_logins"])
-
-    # ── ZiVPN ─────────────────────────────────────────────────────────────────
-    zivpn_passwords = [d["password"] for d in zivpn_active.values()]
-    zivpn_ok = zivpn.set_passwords(
-        _c("CONFIG_FILE", "./configs/zivpn.json"),
-        zivpn_passwords,
-        _c("DEFAULT_PASSWORD", "123"),
-    )
-
+    """Reconcile state; Linux enforces expiry, so this only reports counts."""
+    users = _read_users()
+    ssh_count = sum(1 for u in users if ssh.user_exists(u))
+    zivpn_count = sum(1 for p in users.values() if _zivpn_has(p))
     return {
-        "success":       zivpn_ok,
-        "deleted_count": deleted,
-        "ssh_count":     len(ssh_active),
-        "zivpn_count":  len(zivpn_active),
+        "success":       True,
+        "deleted_count": 0,
+        "ssh_count":     ssh_count,
+        "zivpn_count":   zivpn_count,
     }
 
 
@@ -172,290 +183,279 @@ def _auto_sync(fn):
 
 def gen_password(length=5):
     chars = string.ascii_letters + string.digits
-    with db_conn(commit=False) as c:
-        while True:
-            pwd = "".join(random.choice(chars) for _ in range(length))
-            c.execute("SELECT 1 FROM users WHERE password=?", (pwd,))
-            if not c.fetchone():
-                return pwd
+    existing = set(_read_users().values())
+    while True:
+        pwd = "".join(random.choice(chars) for _ in range(length))
+        if pwd not in existing:
+            return pwd
+
+
+def _valid_username(username) -> bool:
+    return bool(username) and not any(c in username for c in ":\r\n")
+
+
+def _valid_password(password) -> bool:
+    return bool(password) and not any(c in password for c in ":\r\n")
+
+
+def _is_expired(expiry) -> bool:
+    if not expiry:
+        return False
+    try:
+        return datetime.date.today() >= datetime.date.fromisoformat(expiry[:10])
+    except Exception:
+        return False
+
+
+def _build_user(username, password):
+    linux = ssh.user_exists(username)
+    expiry = ssh.get_expiry(username) if linux else None
+    max_logins = ssh.get_maxlogins(username) if linux else None
+    services = []
+    if linux:
+        services.append("ssh")
+    if _zivpn_has(password):
+        services.append("zivpn")
+    return dict(
+        username=username,
+        password=password,
+        expires=expiry,
+        max_logins=max_logins,
+        services=sorted(services),
+        status="Expired" if _is_expired(expiry) else "Active",
+    )
 
 
 # ── User CRUD ─────────────────────────────────────────────────────────────────
 
 @_auto_sync
-def add_user(username, password=None, days=None, temporary=False, max_logins=None, services=None):
+def add_user(username, password=None, days=None, max_logins=None, services=None):
     """
-    Create a user and provision them on the requested services.
-
-    services: list/set of service names, e.g. ["ssh", "zivpn"]
-              Defaults to all services (ssh, zivpn) if omitted.
+    Create a user, write username:password to the users file, and provision
+    the requested services.
     """
     if username.lower() == 'root':
         return False, None, None, False, "root_forbidden"
+    if not _valid_username(username):
+        return False, None, None, False, "invalid_input"
 
-    svc_str = _pack_services(services)
-    svc_set = _unpack_services(svc_str)
+    users = _read_users()
+    if username in users:
+        return False, None, None, False, "username_exists"
 
+    svc_set = _parse_services(services)
     if "ssh" in svc_set and ssh.user_exists(username):
         return False, None, None, False, "ssh_user_exists"
 
-    user_uuid = str(uuid.uuid4())
-    created = datetime.datetime.now()
-    expires = (created + datetime.timedelta(days=days)).isoformat() if days else None
+    if password is None:
+        password = gen_password()
+    else:
+        if not _valid_password(password):
+            return False, None, None, False, "invalid_input"
+        if password in users.values():
+            return False, None, None, False, "password_exists"
 
-    with db_conn(commit=False) as c:
-        if password is None:
-            password = gen_password()
-        else:
-            c.execute("SELECT 1 FROM users WHERE password=?", (password,))
-            if c.fetchone():
-                return False, None, None, False, "password_exists"
-        try:
-            c.execute(
-                "INSERT INTO users "
-                "(username, password, created_at, expires_at, temporary, max_logins, services, uuid) "
-                "VALUES (?,?,?,?,?,?,?,?)",
-                (username, password, created.isoformat(), expires, int(temporary), max_logins, svc_str, user_uuid),
-            )
-            c.connection.commit()
-        except sqlite3.IntegrityError:
-            return False, None, None, False, "username_exists"
+    expires = None
+    if days and "ssh" in svc_set:
+        expires = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
+
+    users[username] = password
+    if not _write_users(users):
+        return False, None, None, False, "write_failed"
 
     sys_created = False
     if "ssh" in svc_set:
         sys_created = ssh.create_user(username, password, max_logins)
         if not sys_created:
-            with db_conn():
-                c.execute("DELETE FROM users WHERE username=?", (username,))
+            del users[username]
+            _write_users(users)
             return False, None, None, False, "ssh_create_failed"
+        if expires:
+            ssh.set_expiry(username, expires)
+
+    if "zivpn" in svc_set:
+        _zivpn_add(password)
 
     return True, password, expires, sys_created, None
 
 
 @_auto_sync
 def delete_user(username):
-    with db_conn(commit=False) as c:
-        c.execute("SELECT services FROM users WHERE username=?", (username,))
-        row = c.fetchone()
-        if not row:
-            return False
-        svc_set = _unpack_services(row[0])
-        c.execute("DELETE FROM users WHERE username=?", (username,))
-        c.connection.commit()
-
-    if "ssh" in svc_set:
+    users = _read_users()
+    if username not in users and not ssh.user_exists(username):
+        return False
+    password = users.pop(username, None)
+    if password is not None:
+        _write_users(users)
+    if ssh.user_exists(username):
         ssh.delete_user(username)
-
+    if password:
+        _zivpn_remove(password)
     return True
 
 
 def get_users(filter_status=None):
-    with db_conn(commit=False) as c:
-        c.execute(
-            "SELECT username, password, created_at, expires_at, temporary, max_logins, services, uuid "
-            "FROM users ORDER BY created_at DESC"
-        )
-        rows = c.fetchall()
-    now = datetime.datetime.now()
+    users = _read_users()
     result = []
-    for username, password, created, expires, temporary, max_logins, services, user_uuid in rows:
-        status = "Active" if not expires or datetime.datetime.fromisoformat(expires) > now else "Expired"
-        if filter_status and status != filter_status:
+    for username, password in reversed(list(users.items())):
+        u = _build_user(username, password)
+        if filter_status and u["status"] != filter_status:
             continue
-        result.append(dict(
-            username=username,
-            password=password,
-            created=created,
-            expires=expires,
-            temporary=bool(temporary),
-            max_logins=max_logins,
-            services=sorted(_unpack_services(services)),
-            status=status,
-            uuid=user_uuid,
-        ))
+        result.append(u)
     return result
 
 
 def get_user(username):
-    with db_conn(commit=False) as c:
-        c.execute(
-            "SELECT username, password, created_at, expires_at, temporary, max_logins, services, uuid "
-            "FROM users WHERE username=?",
-            (username,),
-        )
-        row = c.fetchone()
-    if not row:
+    users = _read_users()
+    if username not in users:
         return None
-    username, password, created, expires, temporary, max_logins, services, user_uuid = row
-    status = "Active" if not expires or datetime.datetime.fromisoformat(expires) > datetime.datetime.now() else "Expired"
-    return dict(
-        username=username,
-        password=password,
-        created=created,
-        expires=expires,
-        temporary=bool(temporary),
-        max_logins=max_logins,
-        services=sorted(_unpack_services(services)),
-        status=status,
-        uuid=user_uuid,
-    )
+    return _build_user(username, users[username])
 
 
-def get_user_uuid(username):
-    """Get the UUID for a specific user."""
-    with db_conn(commit=False) as c:
-        c.execute("SELECT uuid FROM users WHERE username=?", (username,))
-        row = c.fetchone()
-    return row[0] if row else None
+def count_users() -> int:
+    return len(_read_users())
 
 
 @_auto_sync
 def set_services(username, services):
-    """
-    Change which services a user is provisioned on.
-    sync() triggered by @_auto_sync will reconcile the difference.
-    """
-    svc_str = _pack_services(services)
-    with db_conn(commit=False) as c:
-        c.execute("UPDATE users SET services=? WHERE username=?", (svc_str, username))
-        ok = c.rowcount > 0
-        c.connection.commit()
-    return ok
+    users = _read_users()
+    if username not in users:
+        return False
+    password = users[username]
+    svc_set = _parse_services(services)
+
+    if "ssh" in svc_set:
+        if not ssh.user_exists(username):
+            if not ssh.create_user(username, password):
+                return False
+    else:
+        if ssh.user_exists(username):
+            ssh.delete_user(username)
+
+    if "zivpn" in svc_set:
+        _zivpn_add(password)
+    else:
+        _zivpn_remove(password)
+    return True
 
 
 @_auto_sync
 def change_password(username, new_password=None):
-    with db_conn(commit=False) as c:
-        c.execute("SELECT password FROM users WHERE username=?", (username,))
-        row = c.fetchone()
-        if not row:
-            return False, None, None
-        if new_password is None:
-            new_password = gen_password()
-        else:
-            c.execute("SELECT 1 FROM users WHERE password=? AND username!=?", (new_password, username))
-            if c.fetchone():
-                return False, None, "password_exists"
-        old = row[0]
-        c.execute("UPDATE users SET password=? WHERE username=?", (new_password, username))
-        c.connection.commit()
-    ssh.update_password(username, new_password)
+    users = _read_users()
+    if username not in users:
+        return False, None, None
+    old = users[username]
+    if new_password is None:
+        new_password = gen_password()
+    else:
+        if not _valid_password(new_password):
+            return False, None, "invalid_password"
+        if any(p == new_password and u != username for u, p in users.items()):
+            return False, None, "password_exists"
+
+    if ssh.user_exists(username):
+        ssh.update_password(username, new_password)
+    users[username] = new_password
+    if not _write_users(users):
+        return False, None, "write_failed"
+    _zivpn_replace(old, new_password)
     return True, old, new_password
 
 
 @_auto_sync
 def set_expiry(username, expires_at):
-    with db_conn(commit=False) as c:
-        c.execute("UPDATE users SET expires_at=? WHERE username=?", (expires_at, username))
-        ok = c.rowcount > 0
-        c.connection.commit()
-    return ok
+    users = _read_users()
+    if username not in users:
+        return False
+    if ssh.user_exists(username):
+        return ssh.set_expiry(username, expires_at)
+    return True
 
 
 @_auto_sync
 def modify_expiry(username, days, extend=False):
-    with db_conn(commit=False) as c:
-        if extend:
-            c.execute("SELECT expires_at FROM users WHERE username=?", (username,))
-            row = c.fetchone()
-            if not row:
-                return False, None
-            base = datetime.datetime.fromisoformat(row[0]) if row[0] else datetime.datetime.now()
-        else:
-            base = datetime.datetime.now()
-        new_exp = (base + datetime.timedelta(days=days)).isoformat()
-        c.execute("UPDATE users SET expires_at=? WHERE username=?", (new_exp, username))
-        ok = c.rowcount > 0
-        c.connection.commit()
-    return (True, new_exp) if ok else (False, None)
+    users = _read_users()
+    if username not in users:
+        return False, None
+    if not ssh.user_exists(username):
+        return False, None
+    if extend:
+        cur = ssh.get_expiry(username)
+        base = datetime.date.fromisoformat(cur) if cur else datetime.date.today()
+    else:
+        base = datetime.date.today()
+    new_exp = (base + datetime.timedelta(days=days)).isoformat()
+    if not ssh.set_expiry(username, new_exp):
+        return False, None
+    return True, new_exp
 
 
 @_auto_sync
 def set_active(username, active):
-    expires = None if active else (datetime.datetime.now() - datetime.timedelta(days=1)).isoformat()
+    expires = None if active else (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
     return set_expiry(username, expires)
-
-
-@_auto_sync
-def toggle_temporary(username):
-    with db_conn(commit=False) as c:
-        c.execute("SELECT temporary, expires_at FROM users WHERE username=?", (username,))
-        row = c.fetchone()
-        if not row:
-            return False
-        cur_temp, expires = row
-        new_temp = 0 if cur_temp else 1
-        if new_temp == 1 and expires:
-            try:
-                if datetime.datetime.fromisoformat(expires) < datetime.datetime.now():
-                    new_exp = (datetime.datetime.now() + datetime.timedelta(days=1)).isoformat()
-                    c.execute(
-                        "UPDATE users SET temporary=?, expires_at=? WHERE username=?",
-                        (new_temp, new_exp, username),
-                    )
-                    c.connection.commit()
-                    return True
-            except Exception:
-                pass
-        c.execute("UPDATE users SET temporary=? WHERE username=?", (new_temp, username))
-        c.connection.commit()
-    return True
 
 
 @_auto_sync
 def set_maxlogins(username, limit=None):
     if limit is not None and limit <= 0:
         return False
-    with db_conn(commit=False) as c:
-        c.execute("UPDATE users SET max_logins=? WHERE username=?", (limit, username))
-        ok = c.rowcount > 0
-        c.connection.commit()
-    if ok:
+    users = _read_users()
+    if username not in users:
+        return False
+    if ssh.user_exists(username):
         ssh.set_maxlogins(username, limit)
-    return ok
+    return True
 
 
-def sync_db(external_path):
-    """Merge an external users.db into the active one, then re-sync."""
-    if not os.path.exists(external_path):
+def restore_users(new_users: dict[str, str]):
+    """Replace the users file and reconcile Linux/zivpn accounts."""
+    old = _read_users()
+    if not _write_users(new_users):
         return False
-    ext = sqlite3.connect(external_path)
-    try:
-        cur = ext.cursor()
-        cur.execute("PRAGMA table_info(users)")
-        cols = [c[1] for c in cur.fetchall()]
-        has_max      = "max_logins" in cols
-        has_services = "services"   in cols
-        fields = "username, password, created_at, expires_at, temporary"
-        if has_max:
-            fields += ", max_logins"
-        if has_services:
-            fields += ", services"
-        cur.execute(f"SELECT {fields} FROM users")
-        rows = cur.fetchall()
-    except Exception:
-        return False
-    finally:
-        ext.close()
 
-    with db_conn() as c:
-        for row in rows:
-            u, p, ca, ea, tmp = row[:5]
-            idx = 5
-            ml  = row[idx] if has_max      else None;  idx += int(has_max)
-            svc = row[idx] if has_services else "ssh,zivpn"  # old DB → legacy services only
-            c.execute("SELECT 1 FROM users WHERE username=?", (u,))
-            if c.fetchone():
-                c.execute(
-                    "UPDATE users SET password=?,created_at=?,expires_at=?,temporary=?,max_logins=?,services=? "
-                    "WHERE username=?",
-                    (p, ca, ea, tmp, ml, svc, u),
-                )
+    for username, password in old.items():
+        if username not in new_users:
+            if ssh.user_exists(username):
+                ssh.delete_user(username)
+            _zivpn_remove(password)
+
+    for username, password in new_users.items():
+        old_pw = old.get(username)
+        if ssh.user_exists(username):
+            if old_pw != password:
+                ssh.update_password(username, password)
+        else:
+            ssh.create_user(username, password)
+        if old_pw is not None and old_pw != password:
+            _zivpn_replace(old_pw, password)
+        elif old_pw is None:
+            _zivpn_add(password)
+
+    sync()
+    return True
+
+
+def merge_users(extra_users: dict[str, str]):
+    """Merge username:password entries into the users file."""
+    users = _read_users()
+    old = dict(users)
+    for username, password in extra_users.items():
+        old_pw = users.get(username)
+        users[username] = password
+        if old_pw is not None:
+            if old_pw == password:
+                continue
+            if ssh.user_exists(username):
+                ssh.update_password(username, password)
+            _zivpn_replace(old_pw, password)
+        else:
+            if ssh.user_exists(username):
+                ssh.update_password(username, password)
             else:
-                c.execute(
-                    "INSERT INTO users (username,password,created_at,expires_at,temporary,max_logins,services) "
-                    "VALUES (?,?,?,?,?,?,?)",
-                    (u, p, ca, ea, tmp, ml, svc),
-                )
+                ssh.create_user(username, password)
+            _zivpn_add(password)
+    if not _write_users(users):
+        return False
     sync()
     return True

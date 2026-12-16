@@ -5,7 +5,7 @@ Launches traffic_meter_user (eBPF per-user traffic logger) and handles log
 rotation independently — no dependency on srapi being up.
 
 traffic_meter_user writes /tmp/traffic_user_{uid}.log (in,<bytes> / out,<bytes>).
-This wrapper sums those into data/traffic_totals.json on a schedule, then truncates.
+This wrapper sums those into /root/.config/srtunnel/traffic_totals.json on a schedule, then truncates.
 """
 
 import glob
@@ -29,13 +29,12 @@ def _setproctitle(name):
 
 _setproctitle("trafficmeter")
 
-BOT_DIR   = Path(__file__).resolve().parent.parent
-DATA_DIR  = BOT_DIR / "data"
+CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
 # traffic_meter_user + traffic_meter.bpf.o come from /usr/local/libexec/srtunnel
 # (installed by scripts/debinstall.sh); the .o is loaded relative to the meter's cwd.
 BIN_DIR   = Path(os.environ.get("SRTUNNEL_BIN_DIR", "/usr/local/libexec/srtunnel"))
 LOG_DIR   = Path("/tmp")
-CACHE     = DATA_DIR / "traffic_totals.json"
+CACHE     = CONFIG_DIR / "traffic_totals.json"
 METER     = BIN_DIR / "traffic_meter_user"
 
 ROTATE_LINES = 10_000       # rotate when log exceeds this
@@ -92,6 +91,7 @@ def _load_cache():
         return {}
 
 def _save_cache(data):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(data))
 
 def _get_username(uid):
@@ -158,7 +158,7 @@ def query_all():
 # ── main loop ──────────────────────────────────────────────────────────────
 
 def main():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     start_meter()

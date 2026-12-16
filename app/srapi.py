@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
     logger.info("srapi starting up")
     try:
         core.init(cfg)
-        core.init_db()
+        core.init_store()
         monitor.start_sampler(cfg.get("IFACE", "eth0"))
 
         # Post-startup memory cleanup: return dirty import pages to OS

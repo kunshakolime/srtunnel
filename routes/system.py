@@ -158,37 +158,38 @@ def set_serverlist(data: ServerListRequest, user: CurrentUser):
 from helpers import core
 
 @router.get("/backup")
-def backup_db(user: CurrentUser):
-    db = _BASE_DIR / "users.db"
-    if not db.exists():
-        raise HTTPException(status_code=404, detail="Database not found")
-    logger.info("DB backup downloaded by %s", user)
-    return FileResponse(str(db), filename="users.db", media_type="application/octet-stream")
+def backup_users(user: CurrentUser):
+    users_file = core.USERS_FILE
+    if not users_file.exists():
+        raise HTTPException(status_code=404, detail="Users file not found")
+    logger.info("Users file backup downloaded by %s", user)
+    return FileResponse(str(users_file), filename="users", media_type="application/octet-stream")
 
-@router.post("/restore-db")
-async def restore_db(file: UploadFile = File(...), user: CurrentUser = None):
-    import shutil, os
-    tmp = "/tmp/uploaded_users.db"
-    with open(tmp, "wb") as f:
-        f.write(await file.read())
-    shutil.copy(tmp, str(_BASE_DIR / "users.db"))
-    os.remove(tmp)
-    core.init_db()
-    logger.info("DB restored by %s", user)
+async def _read_users_upload(file: UploadFile):
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid users file")
+    try:
+        return core.parse_users_text(text)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid users file: {e}")
+
+@router.post("/restore-users")
+async def restore_users(file: UploadFile = File(...), user: CurrentUser = None):
+    users = await _read_users_upload(file)
+    if not core.restore_users(users):
+        raise HTTPException(status_code=500, detail="Failed to write users file")
+    logger.info("Users file restored by %s", user)
     return {"status": "restored"}
 
-@router.post("/merge-db")
-async def merge_db(file: UploadFile = File(...), user: CurrentUser = None):
-    import os
-    tmp = "/tmp/uploaded_users.db"
-    with open(tmp, "wb") as f:
-        f.write(await file.read())
-    ok = core.sync_db(tmp)
-    os.remove(tmp)
-    if not ok:
-        logger.warning("merge-db rejected invalid file by %s", user)
-        raise HTTPException(status_code=400, detail="Invalid database file")
-    logger.info("DB merged by %s", user)
+@router.post("/merge-users")
+async def merge_users(file: UploadFile = File(...), user: CurrentUser = None):
+    users = await _read_users_upload(file)
+    if not core.merge_users(users):
+        raise HTTPException(status_code=500, detail="Failed to write users file")
+    logger.info("Users file merged by %s", user)
     return {"status": "merged"}
 
 

@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -46,17 +45,10 @@ def _version() -> str:
 
 
 def _user_count() -> int | None:
-    db = BASE_DIR / "users.db"
-    if not db.exists():
+    from helpers import core
+    if not core.USERS_FILE.exists():
         return None
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        try:
-            return con.execute("SELECT count(*) FROM users").fetchone()[0]
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return None
+    return core.count_users()
 
 
 def collect_status() -> dict:
@@ -90,7 +82,8 @@ def collect_status() -> dict:
         if a.status in ("create", "update", "drift")
     ]
 
-    db = BASE_DIR / "users.db"
+    from helpers import core
+    users_file = core.USERS_FILE
     return {
         "schema": 1,
         "version": _version(),
@@ -98,7 +91,7 @@ def collect_status() -> dict:
         "units": unit_rows,
         "drift": drift,
         "users": _user_count(),
-        "db_bytes": db.stat().st_size if db.exists() else 0,
+        "users_bytes": users_file.stat().st_size if users_file.exists() else 0,
     }
 
 
@@ -111,7 +104,7 @@ def _print_status(s: dict) -> None:
               f"{u['pid'] or '-':<8}{ports}")
     print()
     print(f"users: {s['users'] if s['users'] is not None else 'n/a'}   "
-          f"db: {s['db_bytes']} bytes   drift: {len(s['drift'])}")
+          f"users file: {s['users_bytes']} bytes   drift: {len(s['drift'])}")
     for d in s["drift"]:
         print(f"  {d['status']:<8}{d['path']}")
 
