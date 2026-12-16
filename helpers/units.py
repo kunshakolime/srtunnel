@@ -2,15 +2,20 @@
 helpers/units.py
 
 The set of systemd units srtunnel owns (everything in configs/units/) and
-their current state. One source of truth for the CLI and the HTTP adapter.
+their current state. One source of truth for the CLI.
 """
 
+import logging
+import os
 import re
 import subprocess
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 UNIT_DIR = BASE_DIR / "configs" / "units"
+CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
 
 _PROPS = ("Id", "ActiveState", "UnitFileState", "MainPID")
 
@@ -82,23 +87,73 @@ def state(name: str) -> dict:
 
 
 def sync_manager_enable(name: str, enable: bool) -> None:
-    """Keep configs/config.yaml manager.enable in sync when a managed unit is enabled/disabled."""
+    """Keep config.yaml manager.enable in sync when a managed unit is enabled/disabled."""
     if name not in managed():
         return
     import yaml
-    for p in (BASE_DIR / "configs" / "config.yaml", BASE_DIR / "config.yaml"):
-        if p.is_file():
-            try:
-                raw = yaml.safe_load(p.read_text()) or {}
-                mgr = raw.get("manager") or {}
-                en = list(mgr.get("enable") or [])
-                if enable and name not in en:
-                    en.append(name)
-                elif not enable and name in en:
-                    en.remove(name)
-                mgr["enable"] = en
-                raw["manager"] = mgr
-                p.write_text(yaml.dump(raw, sort_keys=False))
-            except Exception:
-                pass
-            break
+    p = CONFIG_DIR / "config.yaml"
+    if p.is_file():
+        try:
+            raw = yaml.safe_load(p.read_text()) or {}
+            mgr = raw.get("manager") or {}
+            en = list(mgr.get("enable") or [])
+            if enable and name not in en:
+                en.append(name)
+            elif not enable and name in en:
+                en.remove(name)
+            mgr["enable"] = en
+            raw["manager"] = mgr
+            p.write_text(yaml.dump(raw, sort_keys=False))
+        except Exception:
+            pass
+
+
+def _run(cmd: list[str], timeout: int = 10) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, timeout=timeout)
+
+
+def start(name: str) -> bool:
+    r = _run(["systemctl", "start", f"{name}.service"])
+    if r.returncode != 0:
+        logger.error("systemctl start %s failed: %s", name, r.stderr.strip())
+    return r.returncode == 0
+
+
+def stop(name: str) -> bool:
+    r = _run(["systemctl", "stop", f"{name}.service"])
+    if r.returncode != 0:
+        logger.error("systemctl stop %s failed: %s", name, r.stderr.strip())
+    return r.returncode == 0
+
+
+def restart(name: str) -> bool:
+    r = _run(["systemctl", "restart", f"{name}.service"])
+    if r.returncode != 0:
+        logger.error("systemctl restart %s failed: %s", name, r.stderr.strip())
+    return r.returncode == 0
+
+
+def reload(name: str) -> bool:
+    r = _run(["systemctl", "reload", f"{name}.service"])
+    if r.returncode != 0:
+        logger.error("systemctl reload %s failed: %s", name, r.stderr.strip())
+    return r.returncode == 0
+
+
+def enable(name: str) -> bool:
+    r = _run(["systemctl", "enable", f"{name}.service"])
+    return r.returncode == 0
+
+
+def disable(name: str) -> bool:
+    r = _run(["systemctl", "disable", f"{name}.service"])
+    return r.returncode == 0
+
+
+def logs(name: str, lines: int = 20) -> list[str]:
+    r = _run(["journalctl", "-u", f"{name}.service", "-n", str(lines),
+              "--no-pager", "-o", "cat", "--no-hostname"], timeout=5)
+    if r.returncode != 0:
+        return [f"(no logs: {r.stderr.strip()})"]
+    return [l for l in r.stdout.splitlines() if l.strip()][-lines:]

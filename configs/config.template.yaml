@@ -1,7 +1,6 @@
 manager:
   # Units enabled by `srtunnel reconcile`. Commands live in configs/units/*.service.
   enable:
-  - srapi
   - ws-sr
   - badvpn
   - srtunnel-routing
@@ -35,7 +34,7 @@ routing:
       dport: "20000-30000"
       redirect: 36712
 telegram_bot:
-  config_file: "./configs/zivpn.json"
+  config_file: "/root/.config/srtunnel/zivpn.json"
   default_password: "123"
   token: ""                              # ← put your Telegram bot token here
   primary_url: "http://127.0.0.1:57000"

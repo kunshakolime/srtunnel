@@ -2,7 +2,7 @@
 """
 traffic_wrapper.py
 Launches traffic_meter_user (eBPF per-user traffic logger) and handles log
-rotation independently — no dependency on srapi being up.
+rotation independently — no dependency on the dashboard being up.
 
 traffic_meter_user writes /tmp/traffic_user_{uid}.log (in,<bytes> / out,<bytes>).
 This wrapper sums those into /root/.config/srtunnel/traffic_totals.json on a schedule, then truncates.
@@ -127,7 +127,7 @@ def rotate_logs():
     if changed:
         _save_cache(cache)
 
-# ── public query (for srapi to call instead of its own rotation) ───────────
+# ── public query (used by helpers/monitor.py) ─────────────────────────────
 
 def query_all():
     """Returns list of per-user traffic dicts, combining live logs + cache."""

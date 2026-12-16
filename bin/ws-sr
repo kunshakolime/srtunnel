@@ -152,7 +152,7 @@ def _parse_websocket_yaml(text: str) -> Dict[str, Any]:
 # CONFIG
 class Config:
 
-    def __init__(self, config_file: str = 'config.yaml'):
+    def __init__(self, config_file: str = '/root/.config/srtunnel/config.yaml'):
         self.config_file = config_file
         self.data = self._load_config()
         self._cache()
@@ -622,7 +622,7 @@ class TunnelServer:
 # MAIN
 def main():
     parser = argparse.ArgumentParser(description='WebSocket Tunnel Server')
-    parser.add_argument('-c', '--config', default='config.yaml', help='Config file (default: config.yaml)')
+    parser.add_argument('-c', '--config', default='/root/.config/srtunnel/config.yaml', help='Config file (default: /root/.config/srtunnel/config.yaml)')
     parser.add_argument('--debug', action='store_true', help='Enable debug logging')
     args = parser.parse_args()
 

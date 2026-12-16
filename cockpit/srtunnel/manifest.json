@@ -1,0 +1,19 @@
+{
+    "requires": {
+        "cockpit": "266"
+    },
+
+    "menu": {
+        "index": {
+            "label": "SRTunnel",
+            "order": 80,
+            "keywords": [
+                {
+                    "matches": ["srtunnel", "tunnel", "xray", "vpn", "proxy", "users"]
+                }
+            ]
+        }
+    },
+
+    "content-security-policy": "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+}

@@ -38,10 +38,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # repo root is parent of scripts/ when installed from clone
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." 2>/dev/null && pwd || echo "$SCRIPT_DIR")"
 
-if [[ -f "$REPO_ROOT/configs/config.template.yaml" && -f "$REPO_ROOT/app/srapi.py" ]]; then
+if [[ -f "$REPO_ROOT/configs/config.template.yaml" && -f "$REPO_ROOT/app/cli.py" ]]; then
     BOT_DIR="$REPO_ROOT"
     echo "Detected existing repo at $BOT_DIR — skipping clone."
-elif [[ -f "$SCRIPT_DIR/configs/config.template.yaml" && -f "$SCRIPT_DIR/app/srapi.py" ]]; then
+elif [[ -f "$SCRIPT_DIR/configs/config.template.yaml" && -f "$SCRIPT_DIR/app/cli.py" ]]; then
     BOT_DIR="$SCRIPT_DIR"
     echo "Detected existing repo at $BOT_DIR — skipping clone."
 fi
@@ -100,36 +100,38 @@ fi
 # ── APT Dependencies ──────────────────────────────────────────────────────────
 echo "Installing base dependencies..."
 apt update -qq
-apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables libpam0g-dev nginx libnginx-mod-stream logrotate
+apt install -y -qq git openssh-server stunnel4 python3 python3-venv certbot curl openssl nano nftables nginx libnginx-mod-stream logrotate
 
-if [[ -n "$DOMAIN" ]]; then
-    apt install -y -t trixie-backports cockpit cockpit-files
-    mkdir -p /etc/systemd/system/packagekit.service.d
-    cat > /etc/systemd/system/packagekit.service.d/10-netlink.conf <<'EOF'
+apt install -y -t trixie-backports cockpit cockpit-files cockpit-system cockpit-networkmanager cockpit-storaged cockpit-packagekit
+mkdir -p /etc/systemd/system/packagekit.service.d
+cat > /etc/systemd/system/packagekit.service.d/10-netlink.conf <<'EOF'
 [Service]
 Environment=GIO_USE_NETWORK_MONITOR=netlink
 ExecStart=
 ExecStart=/usr/libexec/packagekitd --keep-environment
 EOF
-    echo > /etc/cockpit/disallowed-users
-    mkdir -p /etc/systemd/system/cockpit.socket.d
-    echo -e "[Socket]\nListenStream=\nListenStream=127.0.0.1:9090" > /etc/systemd/system/cockpit.socket.d/listen.conf
+echo > /etc/cockpit/disallowed-users
+mkdir -p /etc/systemd/system/cockpit.socket.d
+echo -e "[Socket]\nListenStream=\nListenStream=127.0.0.1:9090" > /etc/systemd/system/cockpit.socket.d/listen.conf
 
-    echo "[Session]
-IdleTimeout=0
+{
+    echo "[Session]"
+    echo "IdleTimeout=0"
+    echo
+    echo "[WebService]"
+    if [[ -n "$DOMAIN" ]]; then
+        echo "Origins = https://$DOMAIN"
+    fi
+    echo "ProtocolHeader = X-Forwarded-Proto"
+    echo "ForwardedForHeader = X-Forwarded-For"
+    echo "AllowUnencrypted = true"
+    echo "UrlRoot = /cockpit"
+} > /etc/cockpit/cockpit.conf
 
-[WebService]
-Origins = https://$DOMAIN
-ProtocolHeader = X-Forwarded-Proto
-ForwardedForHeader = X-Forwarded-For
-AllowUnencrypted = true
-UrlRoot = /srcockpit" > /etc/cockpit/cockpit.conf
-
-    systemctl daemon-reload
-    systemctl restart cockpit.socket
-    systemctl restart cockpit
-    systemctl restart packagekit
-fi
+systemctl daemon-reload
+systemctl restart cockpit.socket
+systemctl restart cockpit
+systemctl restart packagekit
 
 # ── Python deps are installed into a venv (see "Python venv" below) ─────────
 
@@ -164,20 +166,31 @@ ln -sf "$BOT_DIR/bin/srtunnel" /usr/sbin/srtunnel
 grep -qxF "/sbin/nologin" /etc/shells || echo "/sbin/nologin" >> /etc/shells
 
 # ── Render Config (hardwired; never clobber an existing deployment) ────────
-[ -f configs/config.yaml ]      || cp configs/config.template.yaml configs/config.yaml
-[ -f configs/xray.json ]        || cp configs/xray.template.json configs/xray.json
-[ -f configs/zivpn.json ]       || cp configs/zivpn.template.json configs/zivpn.json
-[ -f configs/udp-custom.json ]  || cp configs/udp-custom.template.json configs/udp-custom.json
-[ -f configs/hysteria2.yaml ]   || cp configs/hysteria2.template.yaml configs/hysteria2.yaml
-[ -f configs/hysteria1.json ]   || cp configs/hysteria1.template.json configs/hysteria1.json
-if [[ -n "$COPYPARTY_PASS" && ! -f configs/copyparty.conf ]]; then
+CONFIG_DIR="/root/.config/srtunnel"
+mkdir -p "$CONFIG_DIR"
+chmod 700 "$CONFIG_DIR"
+for f in config.yaml xray.json zivpn.json udp-custom.json hysteria2.yaml hysteria1.json copyparty.conf; do
+    if [ -f "configs/$f" ] && [ ! -f "$CONFIG_DIR/$f" ]; then
+        mv "configs/$f" "$CONFIG_DIR/$f"
+    fi
+done
+[ -f "$CONFIG_DIR/config.yaml" ]      || cp configs/config.template.yaml "$CONFIG_DIR/config.yaml"
+[ -f "$CONFIG_DIR/xray.json" ]        || cp configs/xray.template.json "$CONFIG_DIR/xray.json"
+[ -f "$CONFIG_DIR/zivpn.json" ]       || cp configs/zivpn.template.json "$CONFIG_DIR/zivpn.json"
+[ -f "$CONFIG_DIR/udp-custom.json" ]  || cp configs/udp-custom.template.json "$CONFIG_DIR/udp-custom.json"
+[ -f "$CONFIG_DIR/hysteria2.yaml" ]   || cp configs/hysteria2.template.yaml "$CONFIG_DIR/hysteria2.yaml"
+[ -f "$CONFIG_DIR/hysteria1.json" ]   || cp configs/hysteria1.template.json "$CONFIG_DIR/hysteria1.json"
+if [[ -n "$COPYPARTY_PASS" && ! -f "$CONFIG_DIR/copyparty.conf" ]]; then
     COPYPARTY_PASS="$COPYPARTY_PASS" python3 -c '
 import os
 from pathlib import Path
 t = Path("configs/copyparty.template.conf").read_text()
-Path("configs/copyparty.conf").write_text(t.replace("root: changeme", "root: " + os.environ["COPYPARTY_PASS"], 1))
+Path("/root/.config/srtunnel/copyparty.conf").write_text(t.replace("root: changeme", "root: " + os.environ["COPYPARTY_PASS"], 1))
 '
 fi
+for f in "$CONFIG_DIR"/*.yaml "$CONFIG_DIR"/*.json "$CONFIG_DIR"/copyparty.conf; do
+    [ -f "$f" ] && chmod 600 "$f"
+done
 echo "Configs initialized from templates if missing — edit manually if needed."
 
 # ── TLS certificate ───────────────────────────────────────────────────────────
@@ -198,10 +211,6 @@ rm -f /etc/nginx/sites-enabled/default
 
 # ── SlowDNS key ───────────────────────────────────────────────────────────────
 "$BIN_DIR/vaydns-server" -gen-key -privkey-file slowdns.key -pubkey-file slowdns.pub 2>/dev/null || true
-
-# ── Dashboard admin group ─────────────────────────────────────────────────────
-groupadd -f srtadmin 2>/dev/null || true
-usermod -aG srtadmin root 2>/dev/null || true
 
 # ── Render units, nginx, sshd drop-in, sysctl, stunnel, cockpit ───────────────
 echo "Reconciling system configuration..."

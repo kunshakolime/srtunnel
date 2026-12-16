@@ -116,7 +116,7 @@ def _parse_services(services) -> set[str]:
 
 
 def _zivpn_path():
-    return _c("CONFIG_FILE", "./configs/zivpn.json")
+    return _c("CONFIG_FILE", str(CONFIG_DIR / "zivpn.json"))
 
 
 def _zivpn_passwords() -> set[str]:

@@ -8,14 +8,9 @@ fullchain.pem
 privkey.pem
 slowdns.key
 slowdns.pub
-config.yaml
 .env
 
 # Runtime data
-helpers/scope.json
-helpers/serverlist.json
-helpers/tokens.json
-helpers/.secret_key
 *.pid
 
 # Logs
@@ -30,12 +25,3 @@ hello.txt
 # Generated / downloaded assets
 geoip.dat
 geosite.dat
-
-# Runtime configs
-configs/config.yaml
-configs/xray.json
-configs/zivpn.json
-configs/udp-custom.json
-configs/hysteria2.yaml
-configs/hysteria1.json
-configs/copyparty.conf

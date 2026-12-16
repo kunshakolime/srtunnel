@@ -36,6 +36,7 @@ UNIT_DIR = BASE_DIR / "configs" / "units"
 # updates cannot touch them. Populated by scripts/debinstall.sh.
 BIN_DIR = Path("/usr/local/libexec/srtunnel")
 
+CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
 STATE_DIR = Path("/var/lib/srtunnel")
 STATE_FILE = STATE_DIR / "reconcile.json"
 BACKUP_DIR = STATE_DIR / "backups"
@@ -76,7 +77,7 @@ NGINX_LOGROTATE = """# Managed by srtunnel reconcile
 """
 
 def _load_cfg() -> dict:
-    for p in (BASE_DIR / "configs" / "config.yaml", BASE_DIR / "config.yaml",
+    for p in (CONFIG_DIR / "config.yaml",
               BASE_DIR / "configs" / "config.template.yaml"):
         if p.is_file():
             try:
@@ -224,6 +225,11 @@ def targets() -> list[Target]:
     ts.append(Target("nginx-logrotate", "logrotate",
                      Path("/etc/logrotate.d/nginx"),
                      text=NGINX_LOGROTATE))
+    plugin_dir = BASE_DIR / "cockpit" / "srtunnel"
+    if plugin_dir.is_dir():
+        ts.append(Target("cockpit", "cockpit-link",
+                         Path("/usr/share/cockpit/srtunnel"),
+                         source=plugin_dir))
     cfg = _load_cfg()
     ts.append(Target("sysctl", "sysctl",
                      Path("/etc/sysctl.d/99-srtunnel.conf"),
@@ -312,6 +318,18 @@ def plan(force: bool = False, only: Optional[str] = None, skip: Optional[str] = 
             continue
         if t.source is not None and not t.source.exists():
             items.append((t, Action(t.dst, t.kind, t.name, "missing-source")))
+            continue
+
+        if t.kind == "cockpit-link":
+            wanted = str(t.source.resolve())
+            if t.dst.is_symlink() and os.readlink(t.dst) == wanted:
+                status = "same"
+            elif t.dst.exists() or t.dst.is_symlink():
+                status = "update" if (force or prev is not None) else "drift"
+            else:
+                status = "create"
+            diff = "" if status == "same" else f"{t.dst} -> {wanted}\n"
+            items.append((t, Action(t.dst, t.kind, t.name, status, diff)))
             continue
 
         new = _render(t)
@@ -417,7 +435,7 @@ def _restore(written: list[tuple[Target, Action]], state: dict) -> None:
 
 
 def _enable_units() -> dict[str, str]:
-    """Enable the units listed in configs/config.yaml → manager.enable."""
+    """Enable the units listed in config.yaml → manager.enable."""
     raw = _load_cfg()
     names = (raw.get("manager") or {}).get("enable") or []
     result = {}
@@ -456,6 +474,23 @@ def run(dry_run: bool = False, force: bool = False,
     stamp = str(int(time.time()))
 
     for t, a in items:
+        if t.kind == "cockpit-link":
+            wanted = str(t.source.resolve())
+            digest = _sha(wanted.encode())
+            if a.status == "same":
+                state[str(t.dst)] = digest
+                continue
+            if a.status not in ("create", "update"):
+                continue
+            if t.dst.is_symlink() or t.dst.is_file():
+                t.dst.unlink()
+            elif t.dst.exists():
+                shutil.rmtree(t.dst)
+            t.dst.parent.mkdir(parents=True, exist_ok=True)
+            t.dst.symlink_to(wanted)
+            state[str(t.dst)] = digest
+            written.append((t, a))
+            continue
         if a.status == "same":
             if state.get(str(t.dst)) != "local":
                 state[str(t.dst)] = _sha(_render(t))
@@ -479,6 +514,17 @@ def run(dry_run: bool = False, force: bool = False,
 
     _save_state(state)
     written_names = {t.name for t, _ in written}
+
+    # ── legacy units ─────────────────────────────────────────────────────────
+    legacy_srapi = Path("/etc/systemd/system/srapi.service")
+    if (only is None or bool(_split(only) & {"units"})) and legacy_srapi.exists():
+        _run(["systemctl", "disable", "--now", "srapi.service"], timeout=30)
+        try:
+            legacy_srapi.unlink()
+        except OSError:
+            pass
+        _run(["systemctl", "daemon-reload"])
+        result["removed"] = [str(legacy_srapi)]
 
     # ── nginx ────────────────────────────────────────────────────────────────
     nginx_touched = any(t.kind == "nginx" for t, _ in written)

@@ -1,9 +1,3 @@
-fastapi
-uvicorn
-requests
 psutil
 PyYAML
-python-pam
-python-jose[cryptography]
-python-multipart
 copyparty

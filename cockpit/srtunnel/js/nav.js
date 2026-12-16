@@ -1,26 +1,25 @@
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-let _currentPage = 'dashboard';
+let _currentPage = "dashboard";
 
 function showPage(name, btn) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
-  document.getElementById('page-' + name).classList.add('active');
-  if (btn) btn.classList.add('active');
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
+  document.getElementById("page-" + name).classList.add("active");
+  if (btn) btn.classList.add("active");
 
   const leaving = _currentPage;
-  _currentPage  = name;
+  _currentPage = name;
 
   // stop page-specific timers from the page we're leaving
-  if (leaving === 'dashboard') _stopDashboardTimer();
-  if (leaving === 'services')  stopLogStream();
+  if (leaving === "dashboard") _stopDashboardTimer();
 
-  // start timers for the page we're entering
-  if (name === 'dashboard') {
+  // start loaders for the page we're entering
+  if (name === "dashboard") {
     loadDashboard();
     _startDashboardTimer();
-  } else if (name === 'services') {
-    switchSvcMode(_svcMode);
+  } else if (name === "services") {
+    loadServices();
   } else {
     const loader = _loaders[name];
     if (loader) loader();
@@ -30,15 +29,15 @@ function showPage(name, btn) {
 // ── Dashboard auto-refresh (own timer, no overlap) ────────────────────────────
 
 function _getDashInterval() {
-  return parseInt(localStorage.getItem('dash_interval')) || 5000;
+  return parseInt(localStorage.getItem("dash_interval")) || 5000;
 }
 
-let _dashTimer   = null;
+let _dashTimer = null;
 let _dashFetching = false;
 
 function setDashInterval(val) {
-  localStorage.setItem('dash_interval', val);
-  if (_currentPage === 'dashboard') {
+  localStorage.setItem("dash_interval", val);
+  if (_currentPage === "dashboard") {
     _stopDashboardTimer();
     if (parseInt(val) > 0) _startDashboardTimer();
   }
@@ -56,13 +55,13 @@ function _stopDashboardTimer() {
 }
 
 async function _dashTick() {
-  if (_currentPage !== 'dashboard' || document.hidden || _sessionDead) return;
+  if (_currentPage !== "dashboard" || document.hidden) return;
   const ms = _getDashInterval();
   if (_dashFetching) { _dashTimer = setTimeout(_dashTick, ms); return; }
   _dashFetching = true;
-  try { await loadDashboard(); } catch { /* silent */ }
+  try { await loadDashboard(); } catch (_) { /* silent */ }
   _dashFetching = false;
-  if (_currentPage === 'dashboard' && !document.hidden && !_sessionDead) {
+  if (_currentPage === "dashboard" && !document.hidden) {
     _dashTimer = setTimeout(_dashTick, ms);
   }
 }
@@ -70,17 +69,14 @@ async function _dashTick() {
 // ── Other pages: load once on tab switch, no auto-refresh ─────────────────────
 
 const _loaders = {
-  users:   () => loadUsers(),
-  xray:    () => loadXray(),
-  scope:   () => loadScope(),
-  servers: () => { loadServersPage(); loadTokens(); },
-  tokens:  () => {},
-  files:   () => loadFiles(),
+  users: () => loadUsers(),
+  xray: () => loadXray(),
+  scope: () => loadScope(),
 };
 
 function manualRefresh() {
-  if (_currentPage === 'dashboard') { loadDashboard(); return; }
-  if (_currentPage === 'services')  { switchSvcMode(_svcMode); return; }
+  if (_currentPage === "dashboard") { loadDashboard(); return; }
+  if (_currentPage === "services") { loadServices(); return; }
   const loader = _loaders[_currentPage];
   if (loader) loader(true);
 }
@@ -88,7 +84,7 @@ function manualRefresh() {
 // ── Last-refresh stamp (in dash-spin) ─────────────────────────────────────────
 
 let _lastRefresh = null;
-let _stampTimer  = null;
+let _stampTimer = null;
 
 function markRefresh() {
   _lastRefresh = Date.now();
@@ -97,12 +93,12 @@ function markRefresh() {
 
 function _updateStamp() {
   clearInterval(_stampTimer);
-  const el = document.getElementById('dash-stamp');
+  const el = document.getElementById("dash-stamp");
   if (!el) return;
   const update = () => {
-    if (!_lastRefresh) { el.textContent = ''; return; }
+    if (!_lastRefresh) { el.textContent = ""; return; }
     const s = Math.round((Date.now() - _lastRefresh) / 1000);
-    el.textContent = s < 5 ? 'just now' : `${s}s ago`;
+    el.textContent = s < 5 ? "just now" : `${s}s ago`;
   };
   update();
   _stampTimer = setInterval(update, 5000);
@@ -110,34 +106,30 @@ function _updateStamp() {
 
 // ── Pause/resume on tab visibility ───────────────────────────────────────────
 
-document.addEventListener('visibilitychange', () => {
+document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     _stopDashboardTimer();
-    stopLogStream();
-  } else {
-    if (_currentPage === 'dashboard') _startDashboardTimer();
-    if (_currentPage === 'services')  startLogStream();
+  } else if (_currentPage === "dashboard") {
+    _startDashboardTimer();
   }
 });
 
 // ── Modal Helpers ─────────────────────────────────────────────────────────────
 
-function openModal(id)  { document.getElementById(id).classList.add('open'); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 
-document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.modal').forEach(m => {
-    m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
+function initApp() {
+  document.querySelectorAll(".modal").forEach(m => {
+    m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
   });
-  const sel = document.getElementById('dash-interval');
-  if (sel) sel.value = '' + _getDashInterval();
-});
+  const sel = document.getElementById("dash-interval");
+  if (sel) sel.value = "" + _getDashInterval();
+  showPage(_currentPage, document.querySelector(".nav button.active") || document.querySelector(".nav button"));
+}
 
-function copySessionToken() {
-  if (!TOKEN) { toast('No active token', 'err'); return; }
-  navigator.clipboard.writeText(TOKEN).then(() => {
-    const btn = document.getElementById('tokenCopyBtn');
-    btn.textContent = '✓ copied';
-    setTimeout(() => btn.textContent = 'copy token', 1500);
-  });
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
 }

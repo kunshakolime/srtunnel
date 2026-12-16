@@ -8,7 +8,6 @@ from urllib.parse import quote, urlencode
 
 logger = logging.getLogger(__name__)
 
-BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_DIR = Path(os.environ.get("SRTUNNEL_CONFIG_DIR", "/root/.config/srtunnel"))
 CONFIG_FILE = CONFIG_DIR / "xui.json"
 _LOCK = threading.RLock()
@@ -31,9 +30,7 @@ class _AuthExpired(Exception):
 
 
 def _panel_url():
-    cfg_path = BASE_DIR / "configs" / "config.yaml"
-    if not cfg_path.exists():
-        cfg_path = BASE_DIR / "config.yaml"
+    cfg_path = CONFIG_DIR / "config.yaml"
     url = ""
     try:
         import yaml

@@ -26,7 +26,7 @@ if [[ -d "$BOT_DIR/configs/units" ]]; then
     done
 fi
 
-for svc in srapi stunnel4 nginx; do
+for svc in stunnel4 nginx; do
     if systemctl is-active --quiet "$svc" 2>/dev/null; then
         echo "  Stopping $svc..."
         systemctl stop "$svc" || true
@@ -46,7 +46,7 @@ if [[ -d "$BOT_DIR/configs/units" ]]; then
         rm -f "/etc/systemd/system/$(basename "$u")"
     done
 else
-    rm -f /etc/systemd/system/{srapi,ws-sr,badvpn,copyparty,dropbear,hysteria2,pystunnel,slowdns,stunnel,telegrambot,trafficmeter,udpcustom,zivpn}.service
+    rm -f /etc/systemd/system/{ws-sr,badvpn,copyparty,dropbear,hysteria2,pystunnel,slowdns,stunnel,telegrambot,trafficmeter,udpcustom,zivpn}.service
 fi
 systemctl daemon-reload
 
@@ -56,6 +56,7 @@ echo "[3/8] Removing symlinks..."
 
 rm -f /usr/sbin/srtunnel
 rm -rf /usr/local/libexec/srtunnel
+rm -rf /usr/share/cockpit/srtunnel
 rm -f /etc/stunnel/stunnel.conf
 rm -f /etc/sysctl.d/99-srtunnel.conf
 rm -rf /var/lib/srtunnel
