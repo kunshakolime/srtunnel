@@ -10,6 +10,7 @@ XUI_PASSWORD="${XUI_PASSWORD:-iznotdesame}"
 exec python3 - "$INBOUNDS_DIR" "$XUI_URL" "$XUI_USERNAME" "$XUI_PASSWORD" <<'PY'
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -49,7 +50,18 @@ def csrf_token():
     return out.get("obj")
 
 
-res = request("POST", "/login", {"username": username, "password": password}, csrf=csrf_token())
+def wait_ready(retries=30, delay=1):
+    last_err = None
+    for _ in range(retries):
+        try:
+            return csrf_token()
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last_err = e
+            time.sleep(delay)
+    sys.exit(f"3x-ui panel did not become reachable at {base_url}: {last_err}")
+
+
+res = request("POST", "/login", {"username": username, "password": password}, csrf=wait_ready())
 if not res.get("success"):
     sys.exit(f"Login failed: {res.get('msg', res)}")
 
