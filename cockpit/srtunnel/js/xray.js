@@ -455,6 +455,9 @@ let _xrayLinkCtx = null;
 let _xrayLinkTemplates = [];
 let _xrayLinkTemplate = null;
 let _xrayLinkValues = {};
+let _xrayLinkSsl = false;
+
+const _xrayLinkStoreName = "srtunnel.linkFields.v1";
 
 const _xrayLinkFieldLabels = {
   host: "Host",
@@ -488,17 +491,30 @@ function xrayLinkResolveDefault(value, ctx) {
   });
 }
 
-function xrayLinkInitValues(tpl) {
+function xrayLinkRawDefaults(tpl, ssl) {
   const defaults = tpl && tpl.defaults && typeof tpl.defaults === "object" ? tpl.defaults : {};
-  const values = {};
-  for (const key of Object.keys(defaults)) {
-    values[key] = xrayLinkResolveDefault(defaults[key], _xrayLinkCtx);
+  const raw = {};
+  for (const key of Object.keys(defaults)) raw[key] = defaults[key];
+  if (ssl) {
+    raw.sni = raw.sni || "{{domain}}";
+    raw.port = "443";
+  } else {
+    delete raw.sni;
   }
-  _xrayLinkValues = values;
+  return raw;
 }
 
-function xrayLinkFieldKeys(tpl) {
-  const keys = Object.keys((tpl && tpl.defaults) || {});
+function xrayLinkDefaultsFor(tpl, ssl) {
+  const raw = xrayLinkRawDefaults(tpl, ssl);
+  const values = {};
+  for (const key of Object.keys(raw)) {
+    values[key] = xrayLinkResolveDefault(raw[key], _xrayLinkCtx);
+  }
+  return values;
+}
+
+function xrayLinkFieldKeys(tpl, ssl) {
+  const keys = Object.keys(xrayLinkRawDefaults(tpl, ssl));
   return keys.sort((a, b) => {
     const ia = _xrayLinkFieldOrder.indexOf(a);
     const ib = _xrayLinkFieldOrder.indexOf(b);
@@ -507,6 +523,94 @@ function xrayLinkFieldKeys(tpl) {
     if (ib === -1) return -1;
     return ia - ib;
   });
+}
+
+function xrayLinkReadStore() {
+  try {
+    const raw = localStorage.getItem(_xrayLinkStoreName);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function xrayLinkWriteStore(store) {
+  try {
+    localStorage.setItem(_xrayLinkStoreName, JSON.stringify(store));
+  } catch (_) {
+    // Browser storage is optional; links still work without it.
+  }
+}
+
+function xrayLinkStoreKey(tpl, ssl) {
+  const email = (_xrayLinkCtx && _xrayLinkCtx.email) || "";
+  return `${email}|${(tpl && tpl.id) || ""}|${ssl ? "ssl" : "direct"}`;
+}
+
+function xrayLinkLoadStored(tpl, ssl) {
+  const store = xrayLinkReadStore();
+  const saved = store[xrayLinkStoreKey(tpl, ssl)];
+  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : null;
+}
+
+function xrayLinkSaveValues() {
+  if (!_xrayLinkTemplate) return;
+  const store = xrayLinkReadStore();
+  store[xrayLinkStoreKey(_xrayLinkTemplate, _xrayLinkSsl)] = Object.assign({}, _xrayLinkValues);
+  xrayLinkWriteStore(store);
+}
+
+function xrayLinkClearStored() {
+  if (!_xrayLinkTemplate) return;
+  const store = xrayLinkReadStore();
+  delete store[xrayLinkStoreKey(_xrayLinkTemplate, _xrayLinkSsl)];
+  xrayLinkWriteStore(store);
+}
+
+function xrayLinkValuesModified(tpl, ssl) {
+  const defaults = xrayLinkDefaultsFor(tpl, ssl);
+  return Object.keys(defaults).some(key => {
+    const current = _xrayLinkValues[key] == null ? "" : String(_xrayLinkValues[key]);
+    const fallback = defaults[key] == null ? "" : String(defaults[key]);
+    return current !== fallback;
+  });
+}
+
+function xrayLinkInitValues(tpl, ssl, carry) {
+  const values = xrayLinkDefaultsFor(tpl, ssl);
+  const saved = xrayLinkLoadStored(tpl, ssl);
+  if (saved) {
+    for (const key of Object.keys(values)) {
+      if (Object.prototype.hasOwnProperty.call(saved, key) && saved[key] != null) {
+        values[key] = String(saved[key]);
+      }
+    }
+  } else if (carry) {
+    for (const key of Object.keys(values)) {
+      if (Object.prototype.hasOwnProperty.call(carry, key) && carry[key] != null) {
+        values[key] = String(carry[key]);
+      }
+    }
+  }
+  _xrayLinkValues = values;
+}
+
+function xrayLinkPersistIfModified() {
+  if (!_xrayLinkTemplate) return;
+  if (xrayLinkValuesModified(_xrayLinkTemplate, _xrayLinkSsl)) {
+    xrayLinkSaveValues();
+  } else {
+    xrayLinkClearStored();
+  }
+}
+
+function xrayLinkTemplateString(tpl) {
+  const raw = String((tpl && tpl.template) || "");
+  if (!_xrayLinkSsl) return raw;
+  if (tpl && tpl.ssl_template) return String(tpl.ssl_template);
+  return raw.replace(/([?&])security=none(?=&|#|$)/, "$1security=tls&sni={{sni}}");
 }
 
 function xrayLinkVars() {
@@ -531,7 +635,8 @@ function xrayLinkRender() {
   if (!tpl) return { uri: "", missing: [] };
   const vars = xrayLinkVars();
   const missing = [];
-  const uri = String(tpl.template || "").replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
+  const template = xrayLinkTemplateString(tpl);
+  const uri = template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
     const value = Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : "";
     if (value === null || value === undefined || String(value) === "") {
       missing.push(key);
@@ -545,8 +650,36 @@ function xrayLinkRender() {
 function selectLinkTemplate(id) {
   const tpl = _xrayLinkTemplates.find(t => t.id === id);
   if (!tpl) return;
+  if (_xrayLinkTemplate && _xrayLinkTemplate.id === id) return;
+  const current = Object.assign({}, _xrayLinkValues);
+  const carry = {};
+  if (Object.prototype.hasOwnProperty.call(current, "host")) carry.host = current.host;
+  if (_xrayLinkSsl && Object.prototype.hasOwnProperty.call(current, "sni")) carry.sni = current.sni;
+  if (Object.prototype.hasOwnProperty.call(current, "tag")) carry.tag = current.tag;
   _xrayLinkTemplate = tpl;
-  xrayLinkInitValues(tpl);
+  xrayLinkInitValues(tpl, _xrayLinkSsl, carry);
+  xrayLinkPersistIfModified();
+  renderXrayLinkBuilder();
+}
+
+function toggleLinkSsl(checked) {
+  const next = !!checked;
+  if (next === _xrayLinkSsl || !_xrayLinkTemplate) return;
+  const oldSsl = _xrayLinkSsl;
+  const current = Object.assign({}, _xrayLinkValues);
+  const carry = {};
+  for (const key of ["host", "path", "tag"]) {
+    if (Object.prototype.hasOwnProperty.call(current, key)) carry[key] = current[key];
+  }
+  if (next && Object.prototype.hasOwnProperty.call(current, "sni")) carry.sni = current.sni;
+  if (Object.prototype.hasOwnProperty.call(current, "port")) {
+    const oldDefaultPort = oldSsl ? "443" : "80";
+    const newDefaultPort = next ? "443" : "80";
+    carry.port = String(current.port) === oldDefaultPort ? newDefaultPort : current.port;
+  }
+  _xrayLinkSsl = next;
+  xrayLinkInitValues(_xrayLinkTemplate, next, carry);
+  xrayLinkPersistIfModified();
   renderXrayLinkBuilder();
 }
 
@@ -555,24 +688,13 @@ function renderXrayLinkBuilder() {
   const tpl = _xrayLinkTemplate;
   if (!body || !tpl) return;
 
-  const groups = [
-    { key: "direct", label: "Direct / No SSL" },
-    { key: "ssl", label: "SSL / TLS" },
-  ];
-  const groupHtml = groups.map(group => {
-    const items = _xrayLinkTemplates.filter(t => (t.group || "direct") === group.key);
-    if (!items.length) return "";
-    const buttons = items.map(t => {
-      const active = t.id === tpl.id;
-      return `<button type="button" class="link-template-btn${active ? " active" : ""}" data-id="${escHtml(t.id)}" aria-pressed="${active}" onclick="selectLinkTemplate(this.dataset.id)">${escHtml(t.name || t.id)}</button>`;
-    }).join("");
-    return `<div class="link-template-group">
-      <div class="link-template-group-label">${escHtml(group.label)}</div>
-      <div class="link-template-buttons">${buttons}</div>
-    </div>`;
+  const isSsl = _xrayLinkSsl;
+  const buttons = _xrayLinkTemplates.map(t => {
+    const active = t.id === tpl.id;
+    return `<button type="button" class="link-template-btn${active ? " active" : ""}" data-id="${escHtml(t.id)}" aria-pressed="${active}" onclick="selectLinkTemplate(this.dataset.id)">${escHtml(t.name || t.id)}</button>`;
   }).join("");
 
-  const fieldKeys = xrayLinkFieldKeys(tpl);
+  const fieldKeys = xrayLinkFieldKeys(tpl, isSsl);
   const fieldsHtml = fieldKeys.map(key => {
     const value = _xrayLinkValues[key] == null ? "" : String(_xrayLinkValues[key]);
     const label = _xrayLinkFieldLabels[key] || key;
@@ -582,15 +704,23 @@ function renderXrayLinkBuilder() {
     </div>`;
   }).join("");
 
-  const isSsl = (tpl.group || "direct") === "ssl";
   body.innerHTML = `
     <div class="link-builder">
-      <div class="link-template-groups">${groupHtml}</div>
+      <div class="link-template-top">
+        <div class="link-template-group">
+          <div class="link-template-group-label">Template</div>
+          <div class="link-template-buttons">${buttons}</div>
+        </div>
+        <label class="link-ssl-control">
+          <span class="link-template-group-label">SSL / TLS</span>
+          <span class="toggle"><input type="checkbox" id="linkSslToggle"${isSsl ? " checked" : ""} onchange="toggleLinkSsl(this.checked)"><span class="toggle-slider"></span></span>
+        </label>
+      </div>
       <div class="link-fields">${fieldsHtml || '<div class="muted small">No editable fields.</div>'}</div>
       <div class="link-preview-wrap">
         <div class="link-preview-bar">
           <div class="link-preview-title">Generated URI
-            <span class="badge ${isSsl ? "badge-perm" : "badge-active"}">${isSsl ? "SSL / TLS" : "Direct"}</span>
+            <span class="badge ${isSsl ? "badge-ssl" : "badge-active"}">${isSsl ? "SSL / TLS" : "Direct"}</span>
           </div>
           <div class="link-preview-actions">
             <button type="button" class="btn-sm" onclick="resetLinkFields()">Reset defaults</button>
@@ -606,12 +736,14 @@ function renderXrayLinkBuilder() {
 
 function updateLinkField(key, value) {
   _xrayLinkValues[key] = value;
+  xrayLinkPersistIfModified();
   updateLinkPreview();
 }
 
 function resetLinkFields() {
   if (!_xrayLinkTemplate) return;
-  xrayLinkInitValues(_xrayLinkTemplate);
+  xrayLinkClearStored();
+  xrayLinkInitValues(_xrayLinkTemplate, _xrayLinkSsl);
   renderXrayLinkBuilder();
 }
 
@@ -659,6 +791,7 @@ async function showXrayLinks(email) {
   _xrayLinkTemplates = [];
   _xrayLinkTemplate = null;
   _xrayLinkValues = {};
+  _xrayLinkSsl = false;
   body.innerHTML = '<div class="loading-sm"><span class="spinner"></span></div>';
   openModal("xrayLinksModal");
   const r = await xrayRequest(["xray", "context", email]);
@@ -668,9 +801,11 @@ async function showXrayLinks(email) {
     return;
   }
   const data = r.data || {};
-  const templates = Array.isArray(data.templates)
+  let templates = Array.isArray(data.templates)
     ? data.templates.filter(t => t && t.id && t.template)
     : [];
+  const base = templates.filter(t => (t.group || "direct") !== "ssl");
+  if (base.length) templates = base;
   if (!templates.length) {
     body.innerHTML = '<div class="empty-state">No link templates available.</div>';
     return;
