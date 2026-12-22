@@ -300,6 +300,21 @@ function normalizeXrayInboundIds(list) {
   return out;
 }
 
+const _xrayNoClientProtocols = new Set([
+  "http", "mixed", "socks", "tunnel", "tun", "dokodemo-door",
+]);
+
+function xrayInboundSupportsClients(ib) {
+  if (!ib) return false;
+  const protocol = String(ib.protocol || "").trim().toLowerCase();
+  if (!protocol) return true;
+  return !_xrayNoClientProtocols.has(protocol);
+}
+
+function xrayClientCapableInbounds() {
+  return _xrayInbounds.filter(xrayInboundSupportsClients);
+}
+
 function xrayInboundById(id) {
   return _xrayInbounds.find(ib => Number(ib.id) === Number(id)) || null;
 }
@@ -370,12 +385,13 @@ function renderXrayInboundOptions() {
     countEl.textContent = n ? `${n} selected` : "None selected";
   }
   if (!wrap) return;
-  if (!_xrayInbounds.length) {
-    wrap.innerHTML = '<div class="xr-ms-empty">No inbounds available</div>';
+  const capable = xrayClientCapableInbounds();
+  if (!capable.length) {
+    wrap.innerHTML = '<div class="xr-ms-empty">No client-capable inbounds available</div>';
     return;
   }
   const q = _xrayInboundQuery.trim().toLowerCase();
-  const list = _xrayInbounds.filter(ib => xrayInboundMatchesQuery(ib, q));
+  const list = capable.filter(ib => xrayInboundMatchesQuery(ib, q));
   if (!list.length) {
     wrap.innerHTML = '<div class="xr-ms-empty">No inbounds match your search</div>';
     return;
@@ -400,14 +416,23 @@ function renderXrayInboundOptions() {
 function updateXrayInboundHint() {
   const hint = document.getElementById("xrayInboundsHint");
   if (!hint) return;
+  const capable = xrayClientCapableInbounds();
   if (!_xrayInbounds.length) {
     hint.textContent = "No inbounds found in the 3x-ui panel.";
     return;
   }
+  if (!capable.length) {
+    hint.textContent = "No client-capable inbounds found in the 3x-ui panel.";
+    return;
+  }
+  const skipped = _xrayInbounds.length - capable.length;
   const n = _xrayEditingInbounds.length;
-  hint.textContent = n
+  const base = n
     ? `${n} inbound${n === 1 ? "" : "s"} selected.`
     : "Select the inbound(s) this client should be attached to.";
+  hint.textContent = skipped
+    ? `${base} ${skipped} inbound${skipped === 1 ? "" : "s"} without client support skipped.`
+    : base;
 }
 
 function refreshXrayInboundSelection() {
@@ -428,6 +453,10 @@ function renderXrayInbounds(selected) {
 function toggleXrayInbound(id, checked) {
   id = Number(id);
   if (isNaN(id)) return;
+  if (checked) {
+    const ib = xrayInboundById(id);
+    if (ib && !xrayInboundSupportsClients(ib)) return;
+  }
   const next = _xrayEditingInbounds.filter(x => x !== id);
   if (checked) next.push(id);
   _xrayEditingInbounds = normalizeXrayInboundIds(next);
@@ -446,7 +475,7 @@ function filterXrayInboundOptions(value) {
 
 function selectAllXrayInbounds() {
   const q = _xrayInboundQuery.trim().toLowerCase();
-  const ids = _xrayInbounds
+  const ids = xrayClientCapableInbounds()
     .filter(ib => xrayInboundMatchesQuery(ib, q))
     .map(ib => Number(ib.id));
   _xrayEditingInbounds = normalizeXrayInboundIds(_xrayEditingInbounds.concat(ids));
@@ -464,6 +493,43 @@ document.addEventListener("click", e => {
   if (select && !select.contains(e.target)) setXrayInboundMenu(false);
 });
 
+function xraySetFieldValue(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.value = value == null ? "" : String(value);
+}
+
+function xrayPositiveIntValue(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) && n > 0 ? String(Math.trunc(n)) : "";
+}
+
+function syncXrayDelayedState() {
+  const delayed = document.getElementById("xr_delayed");
+  const expiry = document.getElementById("xr_expiry");
+  const days = document.getElementById("xr_delayed_days");
+  if (!delayed || !expiry || !days) return;
+  const on = !!delayed.checked;
+  expiry.disabled = on;
+  days.disabled = !on;
+  if (on) {
+    expiry.value = "";
+    if (!days.value) days.value = "0";
+  }
+}
+
+function syncXrayTrafficResetState() {
+  const select = document.getElementById("xr_traffic_reset");
+  const wrap = document.getElementById("xr_traffic_reset_day_wrap");
+  if (!select || !wrap) return;
+  wrap.style.display = select.value === "monthly" ? "" : "none";
+}
+
+function xrayTrafficResetValue(value) {
+  const allowed = ["never", "hourly", "daily", "weekly", "monthly"];
+  const v = String(value || "never").toLowerCase();
+  return allowed.includes(v) ? v : "never";
+}
+
 function openXrayClientModal(email) {
   const editing = typeof email === "string" && email.length > 0;
   if (editing) {
@@ -476,12 +542,33 @@ function openXrayClientModal(email) {
     document.getElementById("xr_email").value = c.email || "";
     const gb = Number(c.totalGB || 0) / 1073741824;
     document.getElementById("xr_total").value = gb > 0 ? String(Number(gb.toFixed(6))) : "";
-    document.getElementById("xr_expiry").value = xrayMsToLocalInput(c.expiryTime);
-    document.getElementById("xr_limit_ip").value = Number(c.limitIp || 0) > 0 ? String(Number(c.limitIp)) : "";
-    document.getElementById("xr_limit_hwid").value = Number(c.limitHwid || 0) > 0 ? String(Number(c.limitHwid)) : "";
+    const expiry = Number(c.expiryTime || 0);
+    const delayed = expiry < 0;
+    document.getElementById("xr_delayed").checked = delayed;
+    document.getElementById("xr_delayed_days").value = delayed
+      ? String(Math.max(0, Math.round(-expiry / 86400000)))
+      : "";
+    document.getElementById("xr_expiry").value = delayed ? "" : xrayMsToLocalInput(expiry);
+    document.getElementById("xr_limit_ip").value = xrayPositiveIntValue(c.limitIp);
+    document.getElementById("xr_limit_hwid").value = xrayPositiveIntValue(c.limitHwid);
     document.getElementById("xr_flow").value = c.flow || "";
     document.getElementById("xr_comment").value = c.comment || "";
     document.getElementById("xr_enable").checked = c.enable !== false;
+    document.getElementById("xr_traffic_reset").value = xrayTrafficResetValue(c.trafficReset);
+    document.getElementById("xr_traffic_reset_day").value = String(Math.min(31, Math.max(1, Number(c.trafficResetDay) || 1)));
+    const rawId = typeof c.id === "string" && !/^\d+$/.test(c.id.trim()) ? c.id.trim() : "";
+    xraySetFieldValue("xr_uuid", c.uuid || rawId);
+    xraySetFieldValue("xr_password", c.password || "");
+    xraySetFieldValue("xr_auth", c.auth || "");
+    xraySetFieldValue("xr_security", c.security || "");
+    xraySetFieldValue("xr_sub_id", c.subId || c.sub_id || "");
+    xraySetFieldValue("xr_tg_id", xrayPositiveIntValue(c.tgId));
+    xraySetFieldValue("xr_group", c.group || "");
+    xraySetFieldValue("xr_reset_days", xrayPositiveIntValue(c.reset));
+    xraySetFieldValue("xr_reset_max", xrayPositiveIntValue(c.resetMax));
+    xraySetFieldValue("xr_reset_day", xrayPositiveIntValue(c.resetDay));
+    xraySetFieldValue("xr_reset_weekday", xrayPositiveIntValue(c.resetWeekday));
+    document.getElementById("xrayClientResetBtn").style.display = "";
     renderXrayInbounds(_xrayEditingInbounds);
   } else {
     _xrayEditingEmail = null;
@@ -491,13 +578,27 @@ function openXrayClientModal(email) {
     document.getElementById("xr_email").value = "";
     document.getElementById("xr_total").value = "";
     document.getElementById("xr_expiry").value = "";
+    document.getElementById("xr_delayed").checked = false;
+    document.getElementById("xr_delayed_days").value = "";
     document.getElementById("xr_limit_ip").value = "";
     document.getElementById("xr_limit_hwid").value = "";
     document.getElementById("xr_flow").value = "";
     document.getElementById("xr_comment").value = "";
     document.getElementById("xr_enable").checked = true;
+    document.getElementById("xr_traffic_reset").value = "never";
+    document.getElementById("xr_traffic_reset_day").value = "1";
+    for (const id of [
+      "xr_uuid", "xr_password", "xr_auth", "xr_security", "xr_sub_id",
+      "xr_tg_id", "xr_group", "xr_reset_days", "xr_reset_max",
+      "xr_reset_day", "xr_reset_weekday",
+    ]) {
+      xraySetFieldValue(id, "");
+    }
+    document.getElementById("xrayClientResetBtn").style.display = "none";
     renderXrayInbounds([]);
   }
+  syncXrayDelayedState();
+  syncXrayTrafficResetState();
   const btn = document.getElementById("xrayClientSaveBtn");
   btn.disabled = false;
   btn.textContent = "Save";
@@ -513,12 +614,51 @@ async function saveXrayClient() {
   const inboundIds = normalizeXrayInboundIds(_xrayEditingInbounds);
   if (!_xrayEditingEmail && !inboundIds.length) { toast("Select at least one inbound", "err"); return; }
 
+  const delayed = document.getElementById("xr_delayed").checked;
+  const delayedDays = Math.max(0, parseInt(document.getElementById("xr_delayed_days").value || "0", 10) || 0);
   const expiryMs = xrayLocalInputToMs(document.getElementById("xr_expiry").value);
   const limitIp = Math.max(0, parseInt(document.getElementById("xr_limit_ip").value || "0", 10) || 0);
   const limitHwid = Math.max(0, parseInt(document.getElementById("xr_limit_hwid").value || "0", 10) || 0);
   const comment = document.getElementById("xr_comment").value.trim();
   const flow = document.getElementById("xr_flow").value.trim();
   const enable = document.getElementById("xr_enable").checked;
+  const trafficReset = xrayTrafficResetValue(document.getElementById("xr_traffic_reset").value);
+  const trafficResetDay = Math.min(31, Math.max(1, parseInt(document.getElementById("xr_traffic_reset_day").value || "1", 10) || 1));
+  const subId = document.getElementById("xr_sub_id").value.trim();
+  const tgId = Math.max(0, parseInt(document.getElementById("xr_tg_id").value || "0", 10) || 0);
+  const group = document.getElementById("xr_group").value.trim();
+  const resetDays = Math.max(0, parseInt(document.getElementById("xr_reset_days").value || "0", 10) || 0);
+  const resetDay = Math.min(31, Math.max(0, parseInt(document.getElementById("xr_reset_day").value || "0", 10) || 0));
+  const resetWeekday = Math.min(7, Math.max(0, parseInt(document.getElementById("xr_reset_weekday").value || "0", 10) || 0));
+  const resetMax = Math.max(0, parseInt(document.getElementById("xr_reset_max").value || "0", 10) || 0);
+  const uuid = document.getElementById("xr_uuid").value.trim();
+  const password = document.getElementById("xr_password").value.trim();
+  const auth = document.getElementById("xr_auth").value.trim();
+  const security = document.getElementById("xr_security").value.trim();
+
+  const expiryArgs = delayed
+    ? ["--delayed-days", String(delayedDays)]
+    : ["--expiry-time", String(expiryMs)];
+  const credentialArgs = [];
+  if (uuid) credentialArgs.push("--uuid", uuid);
+  if (password) credentialArgs.push("--password", password);
+  if (auth) credentialArgs.push("--auth", auth);
+  if (security) credentialArgs.push("--security", security);
+  const extraArgs = [
+    "--limit-ip", String(limitIp),
+    "--limit-hwid", String(limitHwid),
+    "--comment", comment,
+    "--flow", flow,
+    "--sub-id", subId,
+    "--tg-id", String(tgId),
+    "--group", group,
+    "--reset-days", String(resetDays),
+    "--reset-day", String(resetDay),
+    "--reset-weekday", String(resetWeekday),
+    "--reset-max", String(resetMax),
+    "--traffic-reset", trafficReset,
+    "--traffic-reset-day", String(trafficResetDay),
+  ];
 
   const btn = document.getElementById("xrayClientSaveBtn");
   if (btn.disabled) return;
@@ -531,11 +671,9 @@ async function saveXrayClient() {
         "xray", "edit", oldEmail,
         "--email", email,
         "--total-gb", String(gb),
-        "--expiry-time", String(expiryMs),
-        "--limit-ip", String(limitIp),
-        "--limit-hwid", String(limitHwid),
-        "--comment", comment,
-        "--flow", flow,
+        ...expiryArgs,
+        ...extraArgs,
+        ...credentialArgs,
         enable ? "--enable" : "--disable",
       ];
       const r = await xrayRequest(editArgs);
@@ -561,11 +699,9 @@ async function saveXrayClient() {
         "xray", "add", email,
         "--inbounds", inboundIds.join(","),
         "--total-gb", String(gb),
-        "--expiry-time", String(expiryMs),
-        "--limit-ip", String(limitIp),
-        "--limit-hwid", String(limitHwid),
-        "--comment", comment,
-        "--flow", flow,
+        ...expiryArgs,
+        ...extraArgs,
+        ...credentialArgs,
       ];
       if (!enable) addArgs.push("--disabled");
       const r = await xrayRequest(addArgs);
@@ -581,6 +717,17 @@ async function saveXrayClient() {
     btn.disabled = false;
     btn.textContent = "Save";
   }
+}
+
+async function resetXrayClientTrafficFromModal() {
+  const email = _xrayEditingEmail;
+  if (!email) return;
+  if (!confirm(`Reset traffic counters for "${email}"?`)) return;
+  const r = await xrayRequest(["xray", "reset", email]);
+  if (r.loginRequired) { closeModal("xrayClientModal"); showXrayLogin(r.error); return; }
+  if (!r.ok) { toast(r.error, "err"); return; }
+  toast(`Traffic reset: ${email}`);
+  loadXray();
 }
 
 async function toggleXrayClient(email, enable) {

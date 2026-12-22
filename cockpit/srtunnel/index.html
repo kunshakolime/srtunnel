@@ -500,6 +500,29 @@
       <input id="xr_expiry" type="datetime-local">
     </div>
     <div class="xr-field">
+      <label for="xr_delayed_days">Delayed Start</label>
+      <div class="xr-inline-control">
+        <label class="xr-check"><input type="checkbox" id="xr_delayed" onchange="syncXrayDelayedState()"> On first use</label>
+        <input id="xr_delayed_days" type="number" min="0" placeholder="days" disabled>
+      </div>
+      <div class="xr-hint">Expiry counts down from first connection.</div>
+    </div>
+    <div class="xr-field">
+      <label for="xr_traffic_reset">Traffic Reset</label>
+      <select id="xr_traffic_reset" onchange="syncXrayTrafficResetState()">
+        <option value="never">Never</option>
+        <option value="hourly">Hourly</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+      </select>
+    </div>
+    <div class="xr-field xr-span2" id="xr_traffic_reset_day_wrap" style="display:none">
+      <label for="xr_traffic_reset_day">Monthly Reset Day</label>
+      <input id="xr_traffic_reset_day" type="number" min="1" max="31" placeholder="1">
+      <div class="xr-hint">Day of the month when the traffic counter resets (1–31).</div>
+    </div>
+    <div class="xr-field">
       <label for="xr_limit_ip">Limit IP</label>
       <input id="xr_limit_ip" type="number" min="0" placeholder="0 = unlimited">
     </div>
@@ -523,9 +546,67 @@
     </div>
     <label class="toggle"><input type="checkbox" id="xr_enable" checked><span class="toggle-slider"></span></label>
   </div>
+  <details class="xr-advanced">
+    <summary>Advanced settings</summary>
+    <div class="xr-form-grid">
+      <div class="xr-field">
+        <label for="xr_uuid">UUID / ID</label>
+        <input id="xr_uuid" placeholder="Auto-generated if blank" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="xr-field">
+        <label for="xr_password">Password</label>
+        <input id="xr_password" placeholder="Auto-generated if blank" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="xr-field">
+        <label for="xr_auth">Auth</label>
+        <input id="xr_auth" placeholder="Hysteria auth (optional)" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="xr-field">
+        <label for="xr_security">VMess Security</label>
+        <select id="xr_security">
+          <option value="">Default</option>
+          <option value="auto">auto</option>
+          <option value="aes-128-gcm">aes-128-gcm</option>
+          <option value="chacha20-poly1305">chacha20-poly1305</option>
+          <option value="none">none</option>
+        </select>
+      </div>
+      <div class="xr-field">
+        <label for="xr_sub_id">Subscription ID</label>
+        <input id="xr_sub_id" placeholder="Optional" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="xr-field">
+        <label for="xr_group">Group</label>
+        <input id="xr_group" placeholder="Optional" autocomplete="off">
+      </div>
+      <div class="xr-field">
+        <label for="xr_tg_id">Telegram Chat ID</label>
+        <input id="xr_tg_id" type="number" min="0" placeholder="0">
+      </div>
+      <div class="xr-field">
+        <label for="xr_reset_max">Max Renewals</label>
+        <input id="xr_reset_max" type="number" min="0" placeholder="0 = unlimited">
+      </div>
+      <div class="xr-field">
+        <label for="xr_reset_days">Renew Every (days)</label>
+        <input id="xr_reset_days" type="number" min="0" placeholder="0 = disabled">
+      </div>
+      <div class="xr-field">
+        <label for="xr_reset_day">Renew Day of Month</label>
+        <input id="xr_reset_day" type="number" min="0" max="31" placeholder="0 = disabled">
+      </div>
+      <div class="xr-field">
+        <label for="xr_reset_weekday">Renew Weekday</label>
+        <input id="xr_reset_weekday" type="number" min="0" max="7" placeholder="0 = disabled (1=Mon)">
+      </div>
+    </div>
+  </details>
   <div class="modal-footer xr-footer">
-    <button class="btn-sm" onclick="closeModal('xrayClientModal')">Cancel</button>
-    <button class="btn" id="xrayClientSaveBtn" onclick="saveXrayClient()">Save</button>
+    <button class="btn-danger" id="xrayClientResetBtn" style="display:none" onclick="resetXrayClientTrafficFromModal()">Reset Traffic</button>
+    <div class="xr-footer-actions">
+      <button class="btn-sm" onclick="closeModal('xrayClientModal')">Cancel</button>
+      <button class="btn" id="xrayClientSaveBtn" onclick="saveXrayClient()">Save</button>
+    </div>
   </div>
 </dialog>
 

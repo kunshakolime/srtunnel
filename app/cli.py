@@ -502,19 +502,44 @@ def cmd_xray_clients(args) -> int:
     return 0
 
 
+def _xray_expiry(expiry_time: int, delayed_days: int | None) -> int:
+    if delayed_days is not None:
+        days = max(0, int(delayed_days))
+        return -86400000 * days if days > 0 else 0
+    return int(expiry_time or 0)
+
+
 def cmd_xray_add(args) -> int:
     from helpers import xray
     data = {
         "email": args.email,
         "totalGB": int(round(args.total_gb * 1073741824)) if args.total_gb else 0,
-        "expiryTime": args.expiry_time,
+        "expiryTime": _xray_expiry(args.expiry_time, args.delayed_days),
         "limitIp": args.limit_ip,
         "limitHwid": args.limit_hwid,
         "comment": args.comment,
         "enable": not args.disabled,
         "flow": args.flow,
+        "subId": args.sub_id,
+        "tgId": args.tg_id,
+        "group": args.group,
+        "reset": args.reset_days,
+        "resetDay": args.reset_day,
+        "resetWeekday": args.reset_weekday,
+        "resetMax": args.reset_max,
+        "trafficReset": args.traffic_reset,
+        "trafficResetDay": args.traffic_reset_day,
         "inboundIds": _parse_int_list(args.inbounds),
     }
+    if args.uuid:
+        data["id"] = args.uuid
+        data["uuid"] = args.uuid
+    if args.password:
+        data["password"] = args.password
+    if args.auth:
+        data["auth"] = args.auth
+    if args.security:
+        data["security"] = args.security
     _emit(args, xray.create_client(data))
     return 0
 
@@ -531,11 +556,30 @@ def cmd_xray_edit(args) -> int:
         ("limit_hwid", "limitHwid"),
         ("comment", "comment"),
         ("flow", "flow"),
+        ("sub_id", "subId"),
+        ("tg_id", "tgId"),
+        ("group", "group"),
+        ("reset_days", "reset"),
+        ("reset_day", "resetDay"),
+        ("reset_weekday", "resetWeekday"),
+        ("reset_max", "resetMax"),
+        ("traffic_reset", "trafficReset"),
+        ("traffic_reset_day", "trafficResetDay"),
+        ("security", "security"),
         ("enable", "enable"),
     ):
         value = getattr(args, attr)
         if value is not None:
             data[key] = value
+    if args.delayed_days is not None:
+        data["expiryTime"] = _xray_expiry(0, args.delayed_days)
+    if args.uuid is not None:
+        data["id"] = args.uuid
+        data["uuid"] = args.uuid
+    if args.password is not None:
+        data["password"] = args.password
+    if args.auth is not None:
+        data["auth"] = args.auth
     if not data:
         raise ValueError("no changes given")
     _emit(args, xray.update_client(args.email, data))
@@ -759,10 +803,24 @@ def _add_xray_client_commands(sub, *, include_list: bool) -> None:
     p.add_argument("--inbounds", required=True, help="comma-separated inbound ids")
     p.add_argument("--total-gb", type=float, default=0, help="traffic limit in GB (0 = unlimited)")
     p.add_argument("--expiry-time", type=int, default=0, help="expiry unix timestamp in ms")
+    p.add_argument("--delayed-days", type=int, default=None, help="expiry starts N days after first use")
     p.add_argument("--limit-ip", type=int, default=0)
     p.add_argument("--limit-hwid", type=int, default=0)
     p.add_argument("--comment", default="")
     p.add_argument("--flow", default="")
+    p.add_argument("--sub-id", default="")
+    p.add_argument("--tg-id", type=int, default=0)
+    p.add_argument("--group", default="")
+    p.add_argument("--reset-days", type=int, default=0, help="auto-renew every N days")
+    p.add_argument("--reset-day", type=int, default=0, help="monthly renewal day (1-31)")
+    p.add_argument("--reset-weekday", type=int, default=0, help="weekly renewal weekday (1-7)")
+    p.add_argument("--reset-max", type=int, default=0, help="max auto-renewals (0 = unlimited)")
+    p.add_argument("--traffic-reset", choices=["never", "hourly", "daily", "weekly", "monthly"], default="never")
+    p.add_argument("--traffic-reset-day", type=int, default=1, help="monthly traffic reset day (1-31)")
+    p.add_argument("--uuid", default="", help="client UUID/ID (vless/vmess)")
+    p.add_argument("--password", default="", help="client password (trojan/shadowsocks)")
+    p.add_argument("--auth", default="", help="client auth (hysteria)")
+    p.add_argument("--security", default="", help="VMess security method")
     p.add_argument("--disabled", action="store_true", help="create disabled")
     _add_json(p)
     p.set_defaults(func=cmd_xray_add)
@@ -772,10 +830,24 @@ def _add_xray_client_commands(sub, *, include_list: bool) -> None:
     p.add_argument("--email", dest="new_email", default=None, help="rename client email")
     p.add_argument("--total-gb", type=float, default=None, help="traffic limit in GB (0 = unlimited)")
     p.add_argument("--expiry-time", type=int, default=None)
+    p.add_argument("--delayed-days", type=int, default=None, help="expiry starts N days after first use")
     p.add_argument("--limit-ip", type=int, default=None)
     p.add_argument("--limit-hwid", type=int, default=None)
     p.add_argument("--comment", default=None)
     p.add_argument("--flow", default=None)
+    p.add_argument("--sub-id", default=None)
+    p.add_argument("--tg-id", type=int, default=None)
+    p.add_argument("--group", default=None)
+    p.add_argument("--reset-days", type=int, default=None, help="auto-renew every N days")
+    p.add_argument("--reset-day", type=int, default=None, help="monthly renewal day (1-31)")
+    p.add_argument("--reset-weekday", type=int, default=None, help="weekly renewal weekday (1-7)")
+    p.add_argument("--reset-max", type=int, default=None, help="max auto-renewals (0 = unlimited)")
+    p.add_argument("--traffic-reset", choices=["never", "hourly", "daily", "weekly", "monthly"], default=None)
+    p.add_argument("--traffic-reset-day", type=int, default=None, help="monthly traffic reset day (1-31)")
+    p.add_argument("--uuid", default=None, help="client UUID/ID (vless/vmess)")
+    p.add_argument("--password", default=None, help="client password (trojan/shadowsocks)")
+    p.add_argument("--auth", default=None, help="client auth (hysteria)")
+    p.add_argument("--security", default=None, help="VMess security method")
     enable = p.add_mutually_exclusive_group()
     enable.add_argument("--enable", dest="enable", action="store_const", const=True, default=None)
     enable.add_argument("--disable", dest="enable", action="store_const", const=False, default=None)
