@@ -480,6 +480,7 @@ function selectAllXrayInbounds() {
     .map(ib => Number(ib.id));
   _xrayEditingInbounds = normalizeXrayInboundIds(_xrayEditingInbounds.concat(ids));
   refreshXrayInboundSelection();
+  setXrayInboundMenu(false);
 }
 
 function clearXrayInbounds() {
@@ -662,6 +663,7 @@ async function saveXrayClient() {
 
   const btn = document.getElementById("xrayClientSaveBtn");
   if (btn.disabled) return;
+  const creating = !_xrayEditingEmail;
   btn.disabled = true;
   btn.textContent = "Saving…";
   try {
@@ -711,6 +713,7 @@ async function saveXrayClient() {
     }
     closeModal("xrayClientModal");
     loadXray();
+    if (creating) showXrayLinks(email);
   } catch (e) {
     toast(e.message || "Connection failed", "err");
   } finally {

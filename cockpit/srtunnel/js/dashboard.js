@@ -490,6 +490,7 @@ async function doAddUser() {
     document.getElementById("nu_svc_ssh").checked = true;
     document.getElementById("nu_svc_zivpn").checked = true;
     loadUsers();
+    if (services.includes("ssh")) showSshLinks(d.username);
   } catch (e) {
     toast(e.message || "Error", "err");
   }
