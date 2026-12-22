@@ -80,8 +80,8 @@ function showXrayLogin(msg) {
   document.getElementById("xrayAddBtn").style.display = "none";
   document.getElementById("xrayClientCount").textContent = "";
   document.getElementById("xrayContent").innerHTML =
-    '<div class="card" style="text-align:center;padding:36px">' +
-      '<div style="font-size:13px;color:var(--text2);margin-bottom:14px">Sign in to the 3x-ui panel to manage Xray clients.</div>' +
+    '<div class="card login-card">' +
+      '<p class="login-prompt">Sign in to the 3x-ui panel to manage Xray clients.</p>' +
       '<button class="btn" onclick="openXrayLogin()">Login to 3x-ui</button>' +
     '</div>';
   openXrayLogin(msg);
@@ -129,7 +129,7 @@ async function submitXrayLogin() {
 
 async function loadXray() {
   const content = document.getElementById("xrayContent");
-  content.innerHTML = '<div style="text-align:center;padding:40px"><span class="spinner"></span></div>';
+  content.innerHTML = '<div class="loading"><span class="spinner"></span></div>';
   const r = await xrayRequest(["xray", "clients"]);
   if (r.loginRequired) { showXrayLogin(r.error); return; }
   if (!r.ok) {
@@ -137,7 +137,7 @@ async function loadXray() {
     document.getElementById("xrayStats").style.display = "none";
     document.getElementById("xrayAddBtn").style.display = "none";
     document.getElementById("xrayClientCount").textContent = "";
-    content.innerHTML = `<div class="card" style="text-align:center;padding:28px"><div style="color:var(--red);font-size:13px;margin-bottom:12px">${escHtml(r.error)}</div><button class="btn-sm" onclick="loadXray()">↺ Retry</button></div>`;
+    content.innerHTML = `<div class="card error-card"><div class="error">${escHtml(r.error)}</div><button class="btn-sm" onclick="loadXray()">↺ Retry</button></div>`;
     return;
   }
   const d = r.data || {};
@@ -163,21 +163,21 @@ function renderXrayStats() {
   const online = infos.filter(i => i.online).length;
   const depleted = infos.filter(i => i.depleted).length;
   const expired = infos.filter(i => i.expired).length;
-  const card = (filter, label, value, color, sub) => `
+  const card = (filter, label, value, tone, sub) => `
     <div class="metric clickable${currentFilter === filter ? " metric-selected" : ""}" data-filter="${filter}" role="button" tabindex="0"
          onclick="setXrayFilter(this.dataset.filter)"
          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setXrayFilter(this.dataset.filter)}">
       <div class="metric-label">${label}</div>
-      <div class="metric-value"${color ? ` style="color:${color}"` : ""}>${value}</div>
+      <div class="metric-value${tone ? " tone-" + tone : ""}">${value}</div>
       <div class="metric-sub">${sub}</div>
     </div>`;
   stats.style.display = "grid";
   stats.innerHTML =
     card("", "Total Clients", infos.length, "", `${infos.filter(i => i.disabled).length} disabled`) +
-    card("active", "Active", active, "var(--green)", "ready to connect") +
-    card("online", "Online", online, "var(--accent)", "currently connected") +
-    card("depleted", "Depleted", depleted, "var(--yellow)", "quota exhausted") +
-    card("expired", "Expired", expired, "var(--red)", "past expiry");
+    card("active", "Active", active, "green", "ready to connect") +
+    card("online", "Online", online, "brand", "currently connected") +
+    card("depleted", "Depleted", depleted, "yellow", "quota exhausted") +
+    card("expired", "Expired", expired, "red", "past expiry");
 }
 
 function setXrayFilter(filter) {
@@ -216,43 +216,43 @@ function renderXrayTable() {
     if (!xrayMatchesFilter(info, c, q, filter)) continue;
     const totalText = info.total > 0 ? xrayFormatBytes(info.total) : "∞";
     const pct = info.total > 0 ? Math.min(100, info.used / info.total * 100) : 0;
-    const barColor = info.depleted ? "var(--red)" : (info.total > 0 && pct >= 80 ? "var(--yellow)" : "var(--accent)");
+    const tone = info.depleted ? "red" : (info.total > 0 && pct >= 80 ? "yellow" : "brand");
     const inboundsHtml = (c.inboundIds || []).length
-      ? (c.inboundIds || []).map(id => `<span class="port-chip" style="font-size:10px">${escHtml(xrayInboundLabel(id))}</span>`).join(" ")
-      : '<span style="color:var(--text3)">—</span>';
+      ? (c.inboundIds || []).map(id => `<span class="port-chip sm">${escHtml(xrayInboundLabel(id))}</span>`).join(" ")
+      : '<span class="muted">—</span>';
     const enabled = c.enable !== false;
-    const commentHtml = c.comment ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${escHtml(c.comment)}</div>` : "";
-    const flowHtml = c.flow ? `<div style="font-size:10px;color:var(--text3);font-family:var(--font-mono);margin-top:2px">${escHtml(c.flow)}</div>` : "";
+    const commentHtml = c.comment ? `<div class="xray-comment">${escHtml(c.comment)}</div>` : "";
+    const flowHtml = c.flow ? `<div class="xray-flow">${escHtml(c.flow)}</div>` : "";
     const emailAttr = escHtml(c.email);
     rows.push(`
       <tr>
         <td>
-          <div style="font-family:var(--font-mono);font-size:12.5px">${emailAttr}</div>
+          <div class="xray-email">${emailAttr}</div>
           ${commentHtml}${flowHtml}
         </td>
-        <td style="white-space:nowrap">
+        <td>
           <div class="xray-status-tags">
             <span class="badge ${info.badge}">${info.status}</span>
             ${info.online ? '<span class="badge badge-active">● online</span>' : ""}
           </div>
         </td>
-        <td style="min-width:150px">
-          <div style="font-family:var(--font-mono);font-size:11.5px">${xrayFormatBytes(info.used)} / ${totalText}</div>
-          <div class="bar-wrap" style="height:3px;background:var(--bg5);border-radius:2px;margin:5px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${barColor};border-radius:2px"></div></div>
-          <div style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">↑ ${xrayFormatBytes(info.up)} · ↓ ${xrayFormatBytes(info.down)}</div>
+        <td>
+          <div class="xray-usage">${xrayFormatBytes(info.used)} / ${totalText}</div>
+          <div class="bar-wrap bar-sm"><div class="bar-fill tone-${tone}" style="width:${pct}%"></div></div>
+          <div class="xray-usage-sub">↑ ${xrayFormatBytes(info.up)} · ↓ ${xrayFormatBytes(info.down)}</div>
         </td>
-        <td style="font-family:var(--font-mono);font-size:11.5px">${xrayFmtExpiry(info.expiry)}</td>
-        <td style="font-family:var(--font-mono);font-size:11px;color:var(--text2)">IP ${Number(c.limitIp || 0) || "∞"}<br>HWID ${Number(c.limitHwid || 0) || "∞"}</td>
-        <td style="max-width:190px">
-          <div style="display:flex;gap:4px;flex-wrap:wrap">${inboundsHtml}</div>
+        <td class="mono small">${xrayFmtExpiry(info.expiry)}</td>
+        <td class="xray-limits">IP ${Number(c.limitIp || 0) || "∞"}<br>HWID ${Number(c.limitHwid || 0) || "∞"}</td>
+        <td>
+          <div class="xray-inbounds">${inboundsHtml}</div>
         </td>
         <td>
-          <div style="display:flex;gap:5px;flex-wrap:wrap">
-            <button class="btn-sm" style="padding:5px 9px;font-size:11px" data-email="${emailAttr}" onclick="openXrayClientModal(this.dataset.email)">Edit</button>
-            <button class="btn-sm" style="padding:5px 9px;font-size:11px" data-email="${emailAttr}" onclick="toggleXrayClient(this.dataset.email, ${enabled ? "false" : "true"})">${enabled ? "Disable" : "Enable"}</button>
-            <button class="btn-sm" style="padding:5px 9px;font-size:11px" data-email="${emailAttr}" onclick="showXrayLinks(this.dataset.email)">Links</button>
-            <button class="btn-sm" style="padding:5px 9px;font-size:11px" data-email="${emailAttr}" onclick="resetXrayClientTraffic(this.dataset.email)">Reset</button>
-            <button class="btn-danger btn-icon" style="padding:5px 8px;font-size:11px" data-email="${emailAttr}" onclick="deleteXrayClient(this.dataset.email)">Delete</button>
+          <div class="xray-actions">
+            <button class="btn-sm" data-email="${emailAttr}" onclick="openXrayClientModal(this.dataset.email)">Edit</button>
+            <button class="btn-sm" data-email="${emailAttr}" onclick="toggleXrayClient(this.dataset.email, ${enabled ? "false" : "true"})">${enabled ? "Disable" : "Enable"}</button>
+            <button class="btn-sm" data-email="${emailAttr}" onclick="showXrayLinks(this.dataset.email)">Links</button>
+            <button class="btn-sm" data-email="${emailAttr}" onclick="resetXrayClientTraffic(this.dataset.email)">Reset</button>
+            <button class="btn-danger" data-email="${emailAttr}" onclick="deleteXrayClient(this.dataset.email)">Delete</button>
           </div>
         </td>
       </tr>`);
@@ -260,7 +260,7 @@ function renderXrayTable() {
   const countEl = document.getElementById("xrayClientCount");
   countEl.textContent = `${rows.length} / ${_xrayClients.length} clients`;
   if (!rows.length) {
-    content.innerHTML = `<div class="card" style="text-align:center;padding:28px;color:var(--text3);font-size:13px">${_xrayClients.length ? "No clients match the current filter" : "No Xray clients yet"}</div>`;
+    content.innerHTML = `<div class="card empty-state">${_xrayClients.length ? "No clients match the current filter" : "No Xray clients yet"}</div>`;
     return;
   }
   content.innerHTML = `
@@ -284,7 +284,7 @@ function renderXrayInbounds(selected) {
   const hint = document.getElementById("xrayInboundsHint");
   const selectedSet = new Set((selected || []).map(Number));
   if (!_xrayInbounds.length) {
-    wrap.innerHTML = '<span style="font-size:12px;color:var(--text3)">No inbounds available</span>';
+    wrap.innerHTML = '<span class="muted small">No inbounds available</span>';
     hint.textContent = "No inbounds found in the 3x-ui panel.";
     return;
   }
@@ -454,25 +454,23 @@ async function deleteXrayClient(email) {
 async function showXrayLinks(email) {
   const body = document.getElementById("xrayLinksBody");
   document.getElementById("xrayLinksTitle").textContent = email;
-  body.innerHTML = '<div style="text-align:center;padding:24px"><span class="spinner"></span></div>';
+  body.innerHTML = '<div class="loading-sm"><span class="spinner"></span></div>';
   openModal("xrayLinksModal");
   const r = await xrayRequest(["xray", "links", email]);
   if (r.loginRequired) { closeModal("xrayLinksModal"); showXrayLogin(r.error); return; }
   if (!r.ok) {
-    body.innerHTML = `<div style="color:var(--red);font-size:12px;padding:10px">${escHtml(r.error)}</div>`;
+    body.innerHTML = `<div class="error small">${escHtml(r.error)}</div>`;
     return;
   }
   const links = Array.isArray(r.data && r.data.links) ? r.data.links : [];
   if (!links.length) {
-    body.innerHTML = '<div style="color:var(--text3);font-size:13px;text-align:center;padding:20px">No share links available for this client.</div>';
+    body.innerHTML = '<div class="empty-state">No share links available for this client.</div>';
     return;
   }
   body.innerHTML = links.map(link => `
-    <div style="margin-bottom:10px">
-      <div style="display:flex;gap:6px;align-items:center">
-        <input type="text" readonly value="${escHtml(link)}" style="flex:1;font-family:var(--font-mono);font-size:11px;min-width:0">
-        <button class="btn-sm" data-link="${escHtml(link)}" onclick="copyXrayLink(this.dataset.link)">Copy</button>
-      </div>
+    <div class="xray-link-row">
+      <input type="text" readonly value="${escHtml(link)}" onclick="this.select()">
+      <button class="btn-sm" data-link="${escHtml(link)}" onclick="copyXrayLink(this.dataset.link)">Copy</button>
     </div>`).join("");
 }
 

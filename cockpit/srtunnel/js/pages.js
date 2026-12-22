@@ -10,7 +10,7 @@ async function loadServices() {
   try {
     d = await srtRun(["service", "list"]);
   } catch (e) {
-    el.innerHTML = `<p class="empty-state" style="color:var(--red)">${escHtml(e.message || "Could not load services")}</p>`;
+    el.innerHTML = `<p class="empty-state error">${escHtml(e.message || "Could not load services")}</p>`;
     return;
   }
 
@@ -24,19 +24,18 @@ async function loadServices() {
     <div class="svc-card">
       <div class="svc-card-header">
         <div class="svc-card-left">
-          <span class="svc-dot" style="color:${s.running ? "var(--green)" : "var(--red)"}">${s.running ? "●" : "○"}</span>
+          <span class="svc-dot ${s.running ? "on" : "off"}">${s.running ? "●" : "○"}</span>
           <span class="svc-name">${escHtml(s.name)}</span>
         </div>
         <div class="svc-card-right">
           ${s.running
-            ? `<button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'reload')">⟲ Reload</button>
-               <button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'restart')">↺ Restart</button>
-               <button class="btn-danger btn-icon" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'stop')">■ Stop</button>`
-            : `<button class="btn-green btn-sm" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'start')">▶ Start</button>`
+            ? `<button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'reload')">Reload</button>
+               <button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'restart')">Restart</button>
+               <button class="btn-danger" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'stop')">Stop</button>`
+            : `<button class="btn-green" data-svc="${escHtml(s.name)}" onclick="svcAction(this.dataset.svc,'start')">Start</button>`
           }
-          <button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="editUnit(this.dataset.svc)" title="Edit systemd unit">✎ Edit</button>
-          <select class="btn-sm" style="padding:5px 8px;font-size:11px;font-family:var(--font-mono)"
-            data-svc="${escHtml(s.name)}" onchange="setSvcStatus(this.dataset.svc,this.value)">
+          <button class="btn-sm" data-svc="${escHtml(s.name)}" onclick="editUnit(this.dataset.svc)" title="Edit systemd unit">Edit</button>
+          <select data-svc="${escHtml(s.name)}" onchange="setSvcStatus(this.dataset.svc,this.value)">
             <option value="enable"  ${s.status === "enable" ? "selected" : ""}>enabled</option>
             <option value="disable" ${s.status === "disable" ? "selected" : ""}>disabled</option>
           </select>
@@ -175,7 +174,7 @@ async function runSpeedtest() {
   const results = document.getElementById("st-results");
 
   btn.disabled = true;
-  btn.textContent = "⏳ Running…";
+  btn.textContent = "Running…";
   results.style.display = "none";
   status.textContent = "Starting speed test…";
   fill.style.width = "5%";
@@ -190,43 +189,39 @@ async function runSpeedtest() {
     const d = await srtRun(["speedtest"]);
     clearInterval(fakeInterval);
     fill.style.width = "100%"; pct.textContent = "100%";
-    status.textContent = `✅ ${d.server_name || "Test"} — ${d.server_location || ""} · ${d.isp || ""}`;
+    status.textContent = `${d.server_name || "Test"} — ${d.server_location || ""} · ${d.isp || ""}`;
     results.style.display = "grid";
+    const speed = (label, mbps, lat, jitter, dir) => {
+      const val = mbps ? (mbps >= 1000 ? (mbps / 1000).toFixed(2) + " <small>Gbps</small>" : mbps.toFixed(1)) : "—";
+      return `<div class="speed-card">
+        <div class="speed-val">${val}</div>
+        <div class="speed-unit">${label} ${dir} Mbps</div>
+        <div class="speed-meta">lat ${Number(lat || 0).toFixed(2)} ms · jitter ${Number(jitter || 0).toFixed(2)} ms</div>
+      </div>`;
+    };
     results.innerHTML = `
+      ${speed("Download", d.dl_mbps, d.dl_lat_iqm, d.dl_lat_jitter, "↓")}
+      ${speed("Upload", d.ul_mbps, d.ul_lat_iqm, d.ul_lat_jitter, "↑")}
       <div class="speed-card">
-        <div class="speed-val">${d.dl_mbps ? (d.dl_mbps >= 1000 ? (d.dl_mbps / 1000).toFixed(2) + ' <span style="font-size:14px">Gbps</span>' : d.dl_mbps.toFixed(1)) : "—"}</div>
-        <div class="speed-unit">Download ↓ Mbps</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">lat ${Number(d.dl_lat_iqm || 0).toFixed(2)} ms · jitter ${Number(d.dl_lat_jitter || 0).toFixed(2)} ms</div>
-      </div>
-      <div class="speed-card">
-        <div class="speed-val">${d.ul_mbps ? (d.ul_mbps >= 1000 ? (d.ul_mbps / 1000).toFixed(2) + ' <span style="font-size:14px">Gbps</span>' : d.ul_mbps.toFixed(1)) : "—"}</div>
-        <div class="speed-unit">Upload ↑ Mbps</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">lat ${Number(d.ul_lat_iqm || 0).toFixed(2)} ms · jitter ${Number(d.ul_lat_jitter || 0).toFixed(2)} ms</div>
-      </div>
-      <div class="speed-card">
-        <div class="speed-val" style="font-size:22px">${Number(d.ping_ms || 0).toFixed(2)} <span style="font-size:14px">ms</span></div>
+        <div class="speed-val ping">${Number(d.ping_ms || 0).toFixed(2)} <small>ms</small></div>
         <div class="speed-unit">Ping</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">jitter ${Number(d.ping_jitter || 0).toFixed(3)} ms · loss ${d.packet_loss ?? 0}%</div>
+        <div class="speed-meta">jitter ${Number(d.ping_jitter || 0).toFixed(3)} ms · loss ${d.packet_loss ?? 0}%</div>
       </div>
       <div class="speed-card">
-        <div class="speed-val" style="font-size:16px;color:var(--text2)">${escHtml(d.server_location || "—")}</div>
+        <div class="speed-val server">${escHtml(d.server_location || "—")}</div>
         <div class="speed-unit">Server — ${escHtml(d.server_name || "")}</div>
-        <div style="font-size:11px;color:var(--text3);margin-top:6px">${escHtml(d.external_ip || "")}</div>
+        <div class="speed-meta">${escHtml(d.external_ip || "")}</div>
       </div>
-      ${d.result_url ? `<div style="grid-column:span 2;text-align:center;padding-top:4px">
-        <a href="${escHtml(d.result_url)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);font-family:var(--font-mono)">
-          ↗ View full result on speedtest.net
-        </a>
-      </div>` : ""}
+      ${d.result_url ? `<a class="speed-link" href="${escHtml(d.result_url)}" target="_blank" rel="noopener">↗ View full result on speedtest.net</a>` : ""}
     `;
   } catch (e) {
     clearInterval(fakeInterval);
     fill.style.width = "0%"; pct.textContent = "—";
-    status.textContent = "❌ " + (e.message || "Speed test failed");
+    status.textContent = e.message || "Speed test failed";
   }
 
   btn.disabled = false;
-  btn.textContent = "▶ Run Again";
+  btn.textContent = "Run Again";
   _stRunning = false;
 }
 

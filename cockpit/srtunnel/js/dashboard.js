@@ -1,7 +1,5 @@
 // ── Dashboard: ports, tuning, users ───────────────────────────────────────────
 
-const LOADING_HTML = '<div style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></div>';
-
 async function loadDashboard() {
   const spinEl = document.getElementById("dash-spin");
   if (spinEl) spinEl.classList.add("spinning");
@@ -59,7 +57,7 @@ async function loadPorts() {
       </div>`).join("") || '<div class="port-empty">No listeners</div>';
     filterPorts();
   } catch (e) {
-    el.innerHTML = `<div class="port-empty" style="color:var(--red)">${escHtml(e.message || "Failed to load ports")}</div>`;
+    el.innerHTML = `<div class="port-empty error">${escHtml(e.message || "Failed to load ports")}</div>`;
   }
 }
 
@@ -91,13 +89,10 @@ async function loadKernelTuning() {
     if (chipsEl) {
       const rules = _tuningData.routing.rules || [];
       if (rules.length === 0) {
-        chipsEl.innerHTML = '<span class="port-chip" style="color:var(--text3)">None configured</span>';
+        chipsEl.innerHTML = '<span class="port-chip none">None configured</span>';
       } else {
         chipsEl.innerHTML = rules.map(rule => {
-          let pfx = "";
-          if (rule.interface && rule.interface !== "auto") {
-            pfx = `<span style="opacity:0.75;margin-right:3px">[${escHtml(rule.interface)}]</span>`;
-          }
+          const pfx = rule.interface && rule.interface !== "auto" ? `[${escHtml(rule.interface)}] ` : "";
           return `<span class="port-chip udp">${pfx}${escHtml(rule.dport)} → :${escHtml(rule.redirect)}</span>`;
         }).join("");
       }
@@ -128,7 +123,7 @@ function populateTuningModal() {
     tbody.innerHTML = "";
     const rules = _tuningData.routing.rules || [];
     if (rules.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:14px">No active forwarding rules</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="port-empty">No active forwarding rules</td></tr>';
     } else {
       rules.forEach(r => addModalRoutingRow(r.proto, r.dport, r.redirect, r.interface || "auto"));
     }
@@ -167,26 +162,16 @@ function addModalRoutingRow(proto = "udp", dport = "", redirect = "", iface = "a
 
   const tr = document.createElement("tr");
   tr.innerHTML = `
-    <td style="padding:4px 6px">
-      <select class="m-rule-proto" style="padding:4px;font-size:11px;font-family:var(--font-mono)">
+    <td>
+      <select class="m-rule-proto">
         <option value="udp" ${proto === "udp" ? "selected" : ""}>UDP</option>
         <option value="tcp" ${proto === "tcp" ? "selected" : ""}>TCP</option>
       </select>
     </td>
-    <td style="padding:4px 6px">
-      <select class="m-rule-iface" style="padding:4px;font-size:11px;font-family:var(--font-mono)">
-        ${ifaceOpts}
-      </select>
-    </td>
-    <td style="padding:4px 6px">
-      <input type="text" class="m-rule-dport" placeholder="53 or 1000-2999" value="${escHtml(dport)}" style="padding:4px 6px;font-size:11px;font-family:var(--font-mono)">
-    </td>
-    <td style="padding:4px 6px">
-      <input type="text" class="m-rule-redirect" placeholder="8053" value="${escHtml(redirect)}" style="padding:4px 6px;font-size:11px;font-family:var(--font-mono)">
-    </td>
-    <td style="padding:4px 6px;text-align:center">
-      <button type="button" class="del-btn" onclick="removeModalRoutingRow(this)" title="Delete rule" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;line-height:1">×</button>
-    </td>
+    <td><select class="m-rule-iface">${ifaceOpts}</select></td>
+    <td><input type="text" class="m-rule-dport" placeholder="53 or 1000-2999" value="${escHtml(dport)}"></td>
+    <td><input type="text" class="m-rule-redirect" placeholder="8053" value="${escHtml(redirect)}"></td>
+    <td style="text-align:center"><button type="button" class="del-btn" onclick="removeModalRoutingRow(this)" title="Delete rule">×</button></td>
   `;
   tbody.appendChild(tr);
 }
@@ -196,7 +181,7 @@ function removeModalRoutingRow(btn) {
   if (tr) tr.remove();
   const tbody = document.getElementById("modalRoutingBody");
   if (tbody && tbody.children.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:14px">No active forwarding rules</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="port-empty">No active forwarding rules</td></tr>';
   }
 }
 
@@ -254,7 +239,7 @@ async function saveModalTuning() {
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 function showUsersLoading() {
-  document.getElementById("usersBody").innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px"><span class="spinner"></span><div style="margin-top:10px;color:var(--text3)">Loading...</div></td></tr>';
+  document.getElementById("usersBody").innerHTML = '<tr><td colspan="10" class="loading"><span class="spinner"></span></td></tr>';
 }
 
 async function loadUsers() {
@@ -271,13 +256,6 @@ async function loadUsers() {
     const sshByUsername = new Map((sshUsersArr || []).map(s => [s.username, s]));
     const rows = [];
 
-    function _fmtBytes(b) {
-      if (b >= 1_073_741_824) return (b / 1_073_741_824).toFixed(1) + "G";
-      if (b >= 1_048_576) return (b / 1_048_576).toFixed(1) + "M";
-      if (b >= 1024) return (b / 1024).toFixed(1) + "K";
-      return b;
-    }
-
     // 1. Process Users
     for (const u of userList) {
       const conns = u.connections || 0;
@@ -285,20 +263,18 @@ async function loadUsers() {
       const connDisplay = max ? `${conns}/${max}` : conns;
 
       rows.push(`
-        <tr style="cursor:pointer" onclick="openUserPanel('${escHtml(u.username)}')">
-          <td><strong style="font-family:var(--font-mono)">${escHtml(u.username)}</strong></td>
+        <tr class="row-link" onclick="openUserPanel('${escHtml(u.username)}')">
+          <td><strong class="mono">${escHtml(u.username)}</strong></td>
           <td><code>${escHtml(u.password)}</code></td>
           <td><span class="badge ${u.status === "Active" ? "badge-active" : "badge-inactive"}">${escHtml(u.status)}</span></td>
-          <td style="font-family:var(--font-mono);font-size:12px">${u.expires ? escHtml(u.expires.substring(0, 10)) : "Never"}</td>
-          <td style="font-size:12px">${u.services && u.services.length ? escHtml(u.services.join(", ")) : "—"}</td>
-          <td style="font-family:var(--font-mono);font-size:12px">${escHtml(u.shell || "—")}</td>
+          <td class="mono small">${u.expires ? escHtml(u.expires.substring(0, 10)) : "Never"}</td>
+          <td class="small">${u.services && u.services.length ? escHtml(u.services.join(", ")) : "—"}</td>
+          <td class="mono small">${escHtml(u.shell || "—")}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${connDisplay}</span></td>
-          <td style="font-size:12px">${_fmtBytes(u.download || 0)}</td>
-          <td style="font-size:12px">${_fmtBytes(u.upload || 0)}</td>
+          <td class="small">${formatBytes(u.download || 0)}</td>
+          <td class="small">${formatBytes(u.upload || 0)}</td>
           <td onclick="event.stopPropagation()">
-            <div style="display:flex;gap:6px">
-              <button class="btn-danger btn-icon" data-username="${escHtml(u.username)}" onclick="deleteUser(this.dataset.username)">✕</button>
-            </div>
+            <button class="btn-danger btn-icon" data-username="${escHtml(u.username)}" onclick="deleteUser(this.dataset.username)">Delete</button>
           </td>
         </tr>
       `);
@@ -330,16 +306,16 @@ async function loadUsers() {
         : "—";
       const expiryText = s.expires ? escHtml(s.expires.substring(0, 10)) : (s.status ? "Never" : "—");
       rows.push(`
-        <tr style="opacity:0.75" title="Not in users file (Linux account)">
-          <td><strong style="font-family:var(--font-mono)">${escHtml(s.username)}</strong></td>
+        <tr class="row-dimmed" title="Not in users file (Linux account)">
+          <td><strong class="mono">${escHtml(s.username)}</strong></td>
           <td>—</td>
           <td>${statusBadge}</td>
-          <td style="font-family:var(--font-mono);font-size:12px">${expiryText}</td>
-          <td style="font-size:12px">${s.status ? "ssh" : "—"}</td>
-          <td style="font-family:var(--font-mono);font-size:12px">${escHtml(s.shell || "—")}</td>
+          <td class="mono small">${expiryText}</td>
+          <td class="small">${s.status ? "ssh" : "—"}</td>
+          <td class="mono small">${escHtml(s.shell || "—")}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${s.connections || 0}</span></td>
-          <td>${_fmtBytes(s.download || 0)}</td>
-          <td>${_fmtBytes(s.upload || 0)}</td>
+          <td class="small">${formatBytes(s.download || 0)}</td>
+          <td class="small">${formatBytes(s.upload || 0)}</td>
           <td>—</td>
         </tr>
       `);
@@ -356,7 +332,7 @@ async function loadUsers() {
   } catch (e) {
     console.error("loadUsers error:", e);
     const bodyEl = document.getElementById("usersBody");
-    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="10" style="color:var(--red)">Error: ${escHtml(e.message)}</td></tr>`;
+    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="10" class="error">Error: ${escHtml(e.message)}</td></tr>`;
   }
 }
 
@@ -408,6 +384,9 @@ async function deleteUser(username) {
 
 let currentPanelUser = null;
 
+const _userPanel = document.getElementById("userPanel");
+if (_userPanel) _userPanel.addEventListener("close", () => { currentPanelUser = null; });
+
 async function openUserPanel(username) {
   let u;
   try {
@@ -420,7 +399,7 @@ async function openUserPanel(username) {
 
   document.getElementById("panel_username").textContent = u.username;
   document.getElementById("panel_badges").innerHTML = `
-    <span class="badge ${u.status === "Active" ? "badge-active" : "badge-inactive"}" style="margin-right:6px">${escHtml(u.status)}</span>
+    <span class="badge ${u.status === "Active" ? "badge-active" : "badge-inactive"}">${escHtml(u.status)}</span>
   `;
   document.getElementById("panel_info").innerHTML = `
     <div class="info-item"><div class="lbl">Password</div><div class="val">${escHtml(u.password)}</div></div>
@@ -432,22 +411,22 @@ async function openUserPanel(username) {
   `;
   const isActive = u.status === "Active";
   document.getElementById("panel_actions").innerHTML = `
-    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openPwdModal(this.dataset.user)">🔑 Password</button>
-    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openExpiryModal(this.dataset.user)">📅 Expiry</button>
-    <button class="btn-sm" data-user="${escHtml(u.username)}" data-max="${u.max_logins || 0}" onclick="openMaxlogModal(this.dataset.user, parseInt(this.dataset.max))">🔒 Max Logins</button>
-    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openServicesModal(this.dataset.user)">🔌 Services</button>
+    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openPwdModal(this.dataset.user)">Password</button>
+    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openExpiryModal(this.dataset.user)">Expiry</button>
+    <button class="btn-sm" data-user="${escHtml(u.username)}" data-max="${u.max_logins || 0}" onclick="openMaxlogModal(this.dataset.user, parseInt(this.dataset.max))">Max Logins</button>
+    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openServicesModal(this.dataset.user)">Services</button>
     <button class="${isActive ? "btn-danger" : "btn-green"}" data-user="${escHtml(u.username)}" data-active="${isActive}" onclick="doToggleActive(this.dataset.user, this.dataset.active === 'true')">
-      ${isActive ? "⏸ Deactivate" : "▶ Activate"}
+      ${isActive ? "Deactivate" : "Activate"}
     </button>
-    <button class="btn-danger" data-user="${escHtml(u.username)}" onclick="deleteUser(this.dataset.user);closePanel()">🗑 Delete</button>
+    <button class="btn-danger" data-user="${escHtml(u.username)}" onclick="deleteUser(this.dataset.user);closePanel()">Delete</button>
   `;
-  document.getElementById("userPanel").classList.add("open");
-  document.getElementById("overlay").classList.add("open");
+  const panel = document.getElementById("userPanel");
+  if (!panel.open) panel.showModal();
 }
 
 function closePanel() {
-  document.getElementById("userPanel").classList.remove("open");
-  document.getElementById("overlay").classList.remove("open");
+  const panel = document.getElementById("userPanel");
+  if (panel && panel.open) panel.close();
   currentPanelUser = null;
 }
 

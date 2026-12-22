@@ -116,12 +116,19 @@ document.addEventListener("visibilitychange", () => {
 
 // ── Modal Helpers ─────────────────────────────────────────────────────────────
 
-function openModal(id) { document.getElementById(id).classList.add("open"); }
-function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+function openModal(id) {
+  const d = document.getElementById(id);
+  if (d && !d.open) d.showModal();
+}
+
+function closeModal(id) {
+  const d = document.getElementById(id);
+  if (d && d.open) d.close();
+}
 
 function initApp() {
-  document.querySelectorAll(".modal").forEach(m => {
-    m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
+  document.querySelectorAll("dialog.modal, dialog.drawer").forEach(d => {
+    d.addEventListener("click", e => { if (e.target === d) d.close(); });
   });
   const sel = document.getElementById("dash-interval");
   if (sel) sel.value = "" + _getDashInterval();

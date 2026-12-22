@@ -3,34 +3,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>srtunnel</title>
+<title>SRTunnel</title>
 <link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  function apply() {
+    try {
+      const style = localStorage.getItem("shell:style") || "auto";
+      const dark = style === "dark" || (style === "auto" && mq.matches);
+      document.documentElement.classList.toggle("pf-v6-theme-dark", dark);
+      document.documentElement.classList.toggle("pf-v6-theme-light", !dark);
+    } catch (_) {}
+  }
+  apply();
+  mq.addEventListener?.("change", apply);
+  window.addEventListener("storage", apply);
+})();
+</script>
 </head>
 <body>
+<main class="app">
 
-<div id="app" class="app">
+  <nav class="nav" aria-label="SRTunnel sections">
+    <button class="active" onclick="showPage('dashboard',this)">Tools</button>
+    <button onclick="showPage('users',this)">Users</button>
+    <button onclick="showPage('xray',this)">Xray</button>
+    <button onclick="showPage('services',this)">Services</button>
+    <button onclick="showPage('backup',this)">Backup</button>
+    <button onclick="showPage('scope',this)">Scope</button>
+  </nav>
 
-  <!-- Topbar -->
-  <div class="topbar">
-    <div class="nav">
-      <button class="active" onclick="showPage('dashboard',this)">Tools</button>
-      <button onclick="showPage('users',this)">Users</button>
-      <button onclick="showPage('xray',this)">Xray</button>
-      <button onclick="showPage('services',this)">Services</button>
-      <button onclick="showPage('backup',this)">Backup</button>
-      <button onclick="showPage('scope',this)">Scope</button>
-    </div>
-  </div>
-
-  <!-- Content -->
-  <div class="content">
-
-    <!-- TOOLS / DASHBOARD -->
-    <div id="page-dashboard" class="page active">
-      <div class="section-header">
-        <h3>Ports &amp; Network</h3>
-        <span id="dash-spin" class="dash-spin-icon" onclick="manualRefresh()" title="Click to refresh now"><span class="spin-char">↻</span> <span id="dash-stamp" class="dash-stamp"></span>
-          <select id="dash-interval" class="dash-interval" onclick="event.stopPropagation()" onchange="setDashInterval(this.value)">
+  <!-- TOOLS / DASHBOARD -->
+  <section id="page-dashboard" class="page active">
+    <div class="section-header">
+      <h2>Ports &amp; Network</h2>
+      <div id="dash-spin" class="dash-spin-icon" onclick="manualRefresh()" title="Click to refresh now">
+        <span class="spin-char">↻</span>
+        <span id="dash-stamp" class="dash-stamp"></span>
+        <select id="dash-interval" class="dash-interval" onclick="event.stopPropagation()" onchange="setDashInterval(this.value)">
           <option value="0">off</option>
           <option value="5000">5s</option>
           <option value="30000">30s</option>
@@ -38,503 +49,458 @@
           <option value="300000">5m</option>
           <option value="600000">10m</option>
           <option value="1200000">20m</option>
-        </select></span>
-      </div>
-
-      <div class="dash-grid">
-        <div class="card">
-          <div class="port-hdr">
-            <h4>Ports in use</h4>
-            <div class="svc-search-wrap">
-              <input type="text" id="portSearch" class="svc-search" placeholder="Filter ports…" oninput="filterPorts()">
-              <button class="svc-search-x port-search-x" onclick="document.getElementById('portSearch').value='';filterPorts()">×</button>
-            </div>
-          </div>
-          <div class="port-list" id="portsBody"></div>
-        </div>
-
-        <div class="dash-side">
-          <div class="card">
-            <div class="speedtest-wrap">
-              <div id="st-status" class="speedtest-status">Ready to test</div>
-              <div class="speedtest-bar"><div id="st-fill" class="speedtest-fill"></div></div>
-              <div id="st-pct" style="font-family:var(--font-mono);font-size:26px;font-weight:600;color:var(--accent);margin:10px 0">—</div>
-              <button id="st-btn" class="btn" style="padding:9px 26px;width:100%" onclick="runSpeedtest()">▶ Start Test</button>
-              <div id="st-results" class="speed-results" style="display:none"></div>
-            </div>
-          </div>
-
-          <div class="card" style="margin-top:12px">
-            <div class="port-hdr">
-              <h4>Network &amp; Buffers</h4>
-              <button class="btn-sm" onclick="openTuningModal()">Edit</button>
-            </div>
-            <div class="tuning-compact">
-              <div class="tuning-compact-row">
-                <span class="tuning-compact-lbl">Socket Buffer</span>
-                <span class="tuning-compact-val" id="dash-buf-val">16 MB</span>
-              </div>
-              <div class="tuning-compact-row" style="margin-top:10px">
-                <span class="tuning-compact-lbl">Port Forwards</span>
-                <div class="port-chips" id="dash-routing-chips" style="margin-top:6px">
-                  <span class="port-chip">Loading…</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- USERS -->
-    <div id="page-users" class="page">
-      <div class="section-header">
-        <h3>User Management <span id="userCount" style="font-size:11px;color:var(--text3);font-family:var(--font-mono);font-weight:400;margin-left:8px"></span></h3>
-        <div class="hdr-actions">
-          <button class="btn" onclick="openModal('addUserModal')">+ Add User</button>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th>User</th><th>Password</th><th>Status</th>
-            <th>Expiry</th><th>Services</th><th>Shell</th><th>Conns</th><th>Down</th><th>Up</th><th>Actions</th>
-          </tr></thead>
-          <tbody id="usersBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- XRAY -->
-    <div id="page-xray" class="page">
-      <div class="section-header">
-        <h3>Xray Clients</h3>
-        <div class="hdr-actions">
-          <button class="btn-sm" onclick="loadXray()">↺ Refresh</button>
-          <button id="xrayAddBtn" class="btn" onclick="openXrayClientModal()" style="display:none">+ Add Client</button>
-        </div>
-      </div>
-      <div id="xrayToolbar" class="svc-toolbar" style="display:none">
-        <div class="svc-search-wrap">
-          <input type="text" id="xraySearch" class="svc-search" placeholder="Search clients…" oninput="filterXrayClients()">
-        </div>
-        <select id="xrayFilter" onchange="filterXrayClients()" style="width:auto;padding:6px 10px;font-size:12px;font-family:var(--font-mono)">
-          <option value="">All clients</option>
-          <option value="active">Active</option>
-          <option value="disabled">Disabled</option>
-          <option value="depleted">Depleted</option>
-          <option value="expired">Expired</option>
-          <option value="expiring">Expiring soon</option>
-          <option value="online">Online</option>
         </select>
-        <span id="xrayClientCount" style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-left:auto"></span>
-      </div>
-      <div id="xrayStats" class="metric-grid" style="display:none"></div>
-      <div id="xrayContent"></div>
-    </div>
-
-    <!-- SERVICES -->
-    <div id="page-services" class="page">
-      <div class="section-header">
-        <h3>Managed Services</h3>
-        <div class="hdr-actions">
-          <button id="spawn-all-btn" class="btn-green btn-sm" onclick="spawnServices()">▶ Spawn services</button>
-          <button class="btn-sm" onclick="loadServices()">↺ Refresh</button>
-        </div>
-      </div>
-      <div class="svc-toolbar">
-        <div class="svc-search-wrap">
-          <span id="svcCount" style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-right:8px"></span>
-          <input type="text" id="svcSearch" class="svc-search" placeholder="Filter services…" oninput="filterServices()">
-          <button class="svc-search-x" onclick="document.getElementById('svcSearch').value='';filterServices()">×</button>
-        </div>
-      </div>
-      <div id="servicesList"></div>
-    </div>
-
-    <!-- BACKUP -->
-    <div id="page-backup" class="page">
-      <div class="section-header"><h3>Users File Tools</h3></div>
-      <div class="card">
-        <div class="db-tools-grid">
-          <div class="db-tool-section">
-            <h4>Export</h4>
-            <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Download the current users file.</p>
-            <button class="btn-sm" onclick="downloadBackup()">⬇ Download users</button>
-          </div>
-          <div class="db-tool-divider"></div>
-          <div class="db-tool-section">
-            <h4>Replace</h4>
-            <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Upload a users file (<code>username:password</code> per line) and <strong>overwrite</strong> the current one entirely.</p>
-            <input type="file" id="dbFileRestore" style="margin-bottom:12px;display:block">
-            <button class="btn-danger" onclick="handleDb('restore')">⚠ Replace Users File</button>
-          </div>
-          <div class="db-tool-divider"></div>
-          <div class="db-tool-section">
-            <h4>Merge</h4>
-            <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Import user entries from another users file without removing existing users.</p>
-            <input type="file" id="dbFileMerge" style="margin-bottom:12px;display:block">
-            <button class="btn-sm" onclick="handleDb('merge')">⊕ Merge Users</button>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- SCOPE -->
-    <div id="page-scope" class="page">
-      <div class="section-header">
-        <h3>Access Scope</h3>
-        <button class="btn" onclick="saveScope()">Save</button>
-      </div>
-      <div class="scope-grid">
-        <div class="card">
-          <h4>Limits</h4>
-          <div class="form-row"><label>Max Users</label>
-            <input id="sc_max_users" type="number" placeholder="Unlimited">
-          </div>
-          <div class="form-row"><label>Default Expiry (days)</label>
-            <input id="sc_default_expiry" type="number" placeholder="None">
-          </div>
-          <div class="form-row"><label>Max Expiry (days)</label>
-            <input id="sc_max_expiry" type="number" placeholder="None">
-          </div>
-          <div class="form-row"><label>Max Connections per User</label>
-            <input id="sc_max_connections" type="number" placeholder="Unlimited">
+    <div class="dash-grid">
+      <section class="card">
+        <div class="port-hdr">
+          <h3>Ports in use</h3>
+          <div class="svc-search-wrap">
+            <input type="text" id="portSearch" class="svc-search" placeholder="Filter ports…" oninput="filterPorts()">
+            <button class="svc-search-x port-search-x" onclick="document.getElementById('portSearch').value='';filterPorts()" aria-label="Clear filter">×</button>
           </div>
         </div>
-        <div class="card">
-          <h4>Services</h4>
-          <div class="toggle-row">
-            <span style="font-size:13px">SSH / Dropbear</span>
-            <label class="toggle"><input type="checkbox" id="svc_ssh" checked><span class="toggle-slider"></span></label>
+        <div class="port-list" id="portsBody"></div>
+      </section>
+
+      <div class="dash-side">
+        <section class="card">
+          <div class="speedtest-wrap">
+            <div id="st-status" class="speedtest-status">Ready to test</div>
+            <div class="speedtest-bar"><div id="st-fill" class="speedtest-fill"></div></div>
+            <div id="st-pct" class="speedtest-pct">—</div>
+            <button id="st-btn" class="btn" onclick="runSpeedtest()">▶ Start Test</button>
+            <div id="st-results" class="speed-results" style="display:none"></div>
           </div>
+        </section>
+
+        <section class="card">
+          <div class="port-hdr">
+            <h3>Network &amp; Buffers</h3>
+            <button class="btn-sm" onclick="openTuningModal()">Edit</button>
+          </div>
+          <div class="tuning-compact">
+            <div class="tuning-compact-row">
+              <span class="tuning-compact-lbl">Socket Buffer</span>
+              <span class="tuning-compact-val" id="dash-buf-val">16 MB</span>
+            </div>
+            <div class="tuning-compact-row">
+              <span class="tuning-compact-lbl">Port Forwards</span>
+              <div class="port-chips" id="dash-routing-chips">
+                <span class="port-chip">Loading…</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- USERS -->
+  <section id="page-users" class="page">
+    <div class="section-header">
+      <h2>User Management <span id="userCount" class="muted small mono"></span></h2>
+      <div class="hdr-actions">
+        <button class="btn" onclick="openModal('addUserModal')">+ Add User</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>User</th><th>Password</th><th>Status</th><th>Expiry</th>
+          <th>Services</th><th>Shell</th><th>Conns</th><th>Down</th><th>Up</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- XRAY -->
+  <section id="page-xray" class="page">
+    <div class="section-header">
+      <h2>Xray Clients</h2>
+      <div class="hdr-actions">
+        <button class="btn-sm" onclick="loadXray()">↺ Refresh</button>
+        <button id="xrayAddBtn" class="btn" onclick="openXrayClientModal()" style="display:none">+ Add Client</button>
+      </div>
+    </div>
+    <div id="xrayToolbar" class="svc-toolbar" style="display:none">
+      <div class="svc-search-wrap">
+        <input type="text" id="xraySearch" class="svc-search" placeholder="Search clients…" oninput="filterXrayClients()">
+      </div>
+      <select id="xrayFilter" onchange="filterXrayClients()">
+        <option value="">All clients</option>
+        <option value="active">Active</option>
+        <option value="disabled">Disabled</option>
+        <option value="depleted">Depleted</option>
+        <option value="expired">Expired</option>
+        <option value="expiring">Expiring soon</option>
+        <option value="online">Online</option>
+      </select>
+      <span id="xrayClientCount" class="muted small mono push-right"></span>
+    </div>
+    <div id="xrayStats" class="metric-grid" style="display:none"></div>
+    <div id="xrayContent"></div>
+  </section>
+
+  <!-- SERVICES -->
+  <section id="page-services" class="page">
+    <div class="section-header">
+      <h2>Managed Services</h2>
+      <div class="hdr-actions">
+        <button id="spawn-all-btn" class="btn-green" onclick="spawnServices()">▶ Spawn services</button>
+        <button class="btn-sm" onclick="loadServices()">↺ Refresh</button>
+      </div>
+    </div>
+    <div class="svc-toolbar">
+      <span id="svcCount" class="muted small mono"></span>
+      <div class="svc-search-wrap">
+        <input type="text" id="svcSearch" class="svc-search" placeholder="Filter services…" oninput="filterServices()">
+        <button class="svc-search-x" onclick="document.getElementById('svcSearch').value='';filterServices()" aria-label="Clear filter">×</button>
+      </div>
+    </div>
+    <div id="servicesList"></div>
+  </section>
+
+  <!-- BACKUP -->
+  <section id="page-backup" class="page">
+    <div class="section-header"><h2>Users File Tools</h2></div>
+    <div class="card">
+      <div class="db-tools-grid">
+        <div class="db-tool-section">
+          <h3>Export</h3>
+          <p>Download the current users file.</p>
+          <button class="btn-sm" onclick="downloadBackup()">⬇ Download users</button>
+        </div>
+        <div class="db-tool-section">
+          <h3>Replace</h3>
+          <p>Upload a users file (<code>username:password</code> per line) and <strong>overwrite</strong> the current one entirely.</p>
+          <input type="file" id="dbFileRestore">
+          <button class="btn-danger" onclick="handleDb('restore')">⚠ Replace Users File</button>
+        </div>
+        <div class="db-tool-section">
+          <h3>Merge</h3>
+          <p>Import user entries from another users file without removing existing users.</p>
+          <input type="file" id="dbFileMerge">
+          <button class="btn-sm" onclick="handleDb('merge')">⊕ Merge Users</button>
         </div>
       </div>
     </div>
+  </section>
 
-  </div><!-- /content -->
-</div><!-- /app -->
+  <!-- SCOPE -->
+  <section id="page-scope" class="page">
+    <div class="section-header">
+      <h2>Access Scope</h2>
+      <button class="btn" onclick="saveScope()">Save</button>
+    </div>
+    <div class="scope-grid">
+      <section class="card">
+        <h3>Limits</h3>
+        <div class="form-row"><label for="sc_max_users">Max Users</label>
+          <input id="sc_max_users" type="number" placeholder="Unlimited">
+        </div>
+        <div class="form-row"><label for="sc_default_expiry">Default Expiry (days)</label>
+          <input id="sc_default_expiry" type="number" placeholder="None">
+        </div>
+        <div class="form-row"><label for="sc_max_expiry">Max Expiry (days)</label>
+          <input id="sc_max_expiry" type="number" placeholder="None">
+        </div>
+        <div class="form-row"><label for="sc_max_connections">Max Connections per User</label>
+          <input id="sc_max_connections" type="number" placeholder="Unlimited">
+        </div>
+      </section>
+      <section class="card">
+        <h3>Services</h3>
+        <div class="toggle-row">
+          <span>SSH / Dropbear</span>
+          <label class="toggle"><input type="checkbox" id="svc_ssh" checked><span class="toggle-slider"></span></label>
+        </div>
+      </section>
+    </div>
+  </section>
 
-<!-- ── MODALS ─────────────────────────────────────────────────────────────── -->
+</main>
 
 <!-- Add User -->
-<div id="addUserModal" class="modal">
-  <div class="modal-box xr-modal-box" style="max-width:520px">
-    <div class="xr-modal-head">
-      <div>
-        <h4>Create New User</h4>
-        <p class="xr-modal-sub">Add a Linux account with tunnel access and optional limits.</p>
-      </div>
+<dialog id="addUserModal" class="modal md">
+  <div class="xr-modal-head">
+    <div>
+      <h2>Create New User</h2>
+      <p class="xr-modal-sub">Add a Linux account with tunnel access and optional limits.</p>
     </div>
-    <div class="xr-form-grid">
-      <div class="xr-field xr-span2">
-        <label>Username <span class="xr-req">*</span></label>
-        <input id="nu_username" placeholder="alice" autocomplete="off">
-      </div>
-      <div class="xr-field xr-span2">
-        <label>Password</label>
-        <input id="nu_password" placeholder="Leave blank to auto-generate" autocomplete="new-password">
-      </div>
-      <div class="xr-field">
-        <label>Expiry (days)</label>
-        <input id="nu_days" type="number" min="0" placeholder="Never">
-      </div>
-      <div class="xr-field">
-        <label>Max Logins</label>
-        <input id="nu_maxlogins" type="number" min="0" placeholder="Unlimited">
-      </div>
-      <div class="xr-field xr-span2">
-        <label>Services</label>
-        <div class="xr-service-list">
-          <div class="xr-service-row">
-            <div>
-              <div class="xr-enable-title">SSH</div>
-              <div class="xr-enable-sub">Dropbear / SSH tunnel access</div>
-            </div>
-            <label class="toggle"><input type="checkbox" id="nu_svc_ssh" checked><span class="toggle-slider"></span></label>
+  </div>
+  <div class="xr-form-grid">
+    <div class="xr-field xr-span2">
+      <label for="nu_username">Username <span class="xr-req">*</span></label>
+      <input id="nu_username" placeholder="alice" autocomplete="off">
+    </div>
+    <div class="xr-field xr-span2">
+      <label for="nu_password">Password</label>
+      <input id="nu_password" placeholder="Leave blank to auto-generate" autocomplete="new-password">
+    </div>
+    <div class="xr-field">
+      <label for="nu_days">Expiry (days)</label>
+      <input id="nu_days" type="number" min="0" placeholder="Never">
+    </div>
+    <div class="xr-field">
+      <label for="nu_maxlogins">Max Logins</label>
+      <input id="nu_maxlogins" type="number" min="0" placeholder="Unlimited">
+    </div>
+    <div class="xr-field xr-span2">
+      <label>Services</label>
+      <div class="xr-service-list">
+        <div class="xr-service-row">
+          <div>
+            <div class="xr-enable-title">SSH</div>
+            <div class="xr-enable-sub">Dropbear / SSH tunnel access</div>
           </div>
-          <div class="xr-service-row">
-            <div>
-              <div class="xr-enable-title">ZiVPN</div>
-              <div class="xr-enable-sub">ZiVPN tunnel service</div>
-            </div>
-            <label class="toggle"><input type="checkbox" id="nu_svc_zivpn" checked><span class="toggle-slider"></span></label>
+          <label class="toggle"><input type="checkbox" id="nu_svc_ssh" checked><span class="toggle-slider"></span></label>
+        </div>
+        <div class="xr-service-row">
+          <div>
+            <div class="xr-enable-title">ZiVPN</div>
+            <div class="xr-enable-sub">ZiVPN tunnel service</div>
           </div>
+          <label class="toggle"><input type="checkbox" id="nu_svc_zivpn" checked><span class="toggle-slider"></span></label>
         </div>
       </div>
     </div>
-    <div class="modal-footer xr-footer">
-      <button class="btn-sm" onclick="closeModal('addUserModal')">Cancel</button>
-      <button class="btn" onclick="doAddUser()">Create User</button>
-    </div>
   </div>
-</div>
+  <div class="modal-footer xr-footer">
+    <button class="btn-sm" onclick="closeModal('addUserModal')">Cancel</button>
+    <button class="btn" onclick="doAddUser()">Create User</button>
+  </div>
+</dialog>
 
 <!-- Change Password -->
-<div id="pwdModal" class="modal">
-  <div class="modal-box">
-    <h4>Change Password: <span id="pwd_username_lbl" style="color:var(--accent)"></span></h4>
-    <div class="form-row"><label>New Password</label>
-      <input id="pwd_new" placeholder="Leave blank to generate random">
-    </div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('pwdModal')">Cancel</button>
-      <button class="btn" onclick="doChangePassword()">Set Password</button>
-    </div>
+<dialog id="pwdModal" class="modal">
+  <h2>Change Password: <span id="pwd_username_lbl" class="brand mono"></span></h2>
+  <div class="form-row"><label for="pwd_new">New Password</label>
+    <input id="pwd_new" placeholder="Leave blank to generate random">
   </div>
-</div>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('pwdModal')">Cancel</button>
+    <button class="btn" onclick="doChangePassword()">Set Password</button>
+  </div>
+</dialog>
 
 <!-- Expiry -->
-<div id="expiryModal" class="modal">
-  <div class="modal-box">
-    <h4>Modify Expiry: <span id="exp_username_lbl" style="color:var(--accent)"></span></h4>
-    <div class="form-row"><label>Days</label>
-      <input id="exp_days" type="number" placeholder="e.g. 30">
-    </div>
-    <div class="form-check">
-      <input type="checkbox" id="exp_extend">
-      <label for="exp_extend">Extend (add days to current expiry)</label>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('expiryModal')">Cancel</button>
-      <button class="btn-danger" onclick="doRemoveExpiry()">Never Expire</button>
-      <button class="btn" onclick="doSetExpiry()">Apply</button>
-    </div>
+<dialog id="expiryModal" class="modal">
+  <h2>Modify Expiry: <span id="exp_username_lbl" class="brand mono"></span></h2>
+  <div class="form-row"><label for="exp_days">Days</label>
+    <input id="exp_days" type="number" placeholder="e.g. 30">
   </div>
-</div>
+  <label class="form-check"><input type="checkbox" id="exp_extend"> Extend (add days to current expiry)</label>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('expiryModal')">Cancel</button>
+    <button class="btn-danger" onclick="doRemoveExpiry()">Never Expire</button>
+    <button class="btn" onclick="doSetExpiry()">Apply</button>
+  </div>
+</dialog>
 
 <!-- Max Logins -->
-<div id="maxlogModal" class="modal">
-  <div class="modal-box">
-    <h4>Max Logins: <span id="maxlog_username_lbl" style="color:var(--accent)"></span></h4>
-    <div class="form-row"><label>Limit (0 = unlimited)</label>
-      <input id="maxlog_val" type="number" placeholder="0">
-    </div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('maxlogModal')">Cancel</button>
-      <button class="btn" onclick="doSetMaxlogins()">Apply</button>
-    </div>
+<dialog id="maxlogModal" class="modal">
+  <h2>Max Logins: <span id="maxlog_username_lbl" class="brand mono"></span></h2>
+  <div class="form-row"><label for="maxlog_val">Limit (0 = unlimited)</label>
+    <input id="maxlog_val" type="number" placeholder="0">
   </div>
-</div>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('maxlogModal')">Cancel</button>
+    <button class="btn" onclick="doSetMaxlogins()">Apply</button>
+  </div>
+</dialog>
 
 <!-- Services -->
-<div id="servicesModal" class="modal">
-  <div class="modal-box">
-    <h4>Services: <span id="svc_username_lbl" style="color:var(--accent)"></span></h4>
-    <div style="display:flex;flex-direction:column;gap:4px;margin-top:16px">
-      <div class="toggle-row">
-        <span>SSH</span>
-        <label class="toggle"><input type="checkbox" id="svc_ssh_user"><span class="toggle-slider"></span></label>
-      </div>
-      <div class="toggle-row">
-        <span>ZiVPN</span>
-        <label class="toggle"><input type="checkbox" id="svc_zivpn"><span class="toggle-slider"></span></label>
-      </div>
+<dialog id="servicesModal" class="modal">
+  <h2>Services: <span id="svc_username_lbl" class="brand mono"></span></h2>
+  <div class="toggle-list">
+    <div class="toggle-row">
+      <span>SSH</span>
+      <label class="toggle"><input type="checkbox" id="svc_ssh_user"><span class="toggle-slider"></span></label>
     </div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('servicesModal')">Cancel</button>
-      <button class="btn" onclick="doSaveServices()">Save</button>
+    <div class="toggle-row">
+      <span>ZiVPN</span>
+      <label class="toggle"><input type="checkbox" id="svc_zivpn"><span class="toggle-slider"></span></label>
     </div>
   </div>
-</div>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('servicesModal')">Cancel</button>
+    <button class="btn" onclick="doSaveServices()">Save</button>
+  </div>
+</dialog>
 
-<!-- ── SIDE PANEL ─────────────────────────────────────────────────────────── -->
-<div id="overlay" class="overlay" onclick="closePanel()"></div>
-<div id="userPanel" class="user-panel">
+<!-- User detail drawer -->
+<dialog id="userPanel" class="drawer">
   <div class="panel-header">
     <div>
       <div class="panel-title" id="panel_username"></div>
-      <div style="margin-top:4px" id="panel_badges"></div>
+      <div id="panel_badges"></div>
     </div>
-    <button class="btn-sm btn-icon" onclick="closePanel()">✕</button>
+    <button class="btn-sm" onclick="closePanel()" aria-label="Close">✕</button>
   </div>
   <div class="panel-section">
-    <h5>Info</h5>
+    <h3>Info</h3>
     <div class="info-grid" id="panel_info"></div>
   </div>
   <div class="panel-section">
-    <h5>Actions</h5>
+    <h3>Actions</h3>
     <div class="action-grid" id="panel_actions"></div>
   </div>
-</div>
+</dialog>
 
-<!-- ── NETWORK TUNING MODAL ────────────────────────────────────────────────── -->
-<div id="tuningModal" class="modal">
-  <div class="modal-box" style="max-width:560px">
-    <h4>Network &amp; Buffer Tuning</h4>
-
-    <div style="margin-bottom:18px">
-      <div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px">Socket Buffer (sysctl)</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">
-        <div class="form-row" style="margin:0">
-          <label>Receive (rmem_max)</label>
-          <input type="text" id="modal-input-rmem" placeholder="e.g. 16 MB">
-        </div>
-        <div class="form-row" style="margin:0">
-          <label>Send (wmem_max)</label>
-          <input type="text" id="modal-input-wmem" placeholder="e.g. 16 MB">
-        </div>
+<!-- Network tuning -->
+<dialog id="tuningModal" class="modal md">
+  <h2>Network &amp; Buffer Tuning</h2>
+  <div class="tuning-section">
+    <div class="tuning-heading">Socket Buffer (sysctl)</div>
+    <div class="grid-2">
+      <div class="form-row"><label for="modal-input-rmem">Receive (rmem_max)</label>
+        <input type="text" id="modal-input-rmem" placeholder="e.g. 16 MB">
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <span style="font-size:11px;color:var(--text3)">Presets:</span>
-        <button type="button" class="btn-sm" style="padding:2px 7px;font-size:11px" onclick="setModalBufferPreset('8 MB')">8 MB</button>
-        <button type="button" class="btn-sm" style="padding:2px 7px;font-size:11px" onclick="setModalBufferPreset('16 MB')">16 MB</button>
-        <button type="button" class="btn-sm" style="padding:2px 7px;font-size:11px" onclick="setModalBufferPreset('32 MB')">32 MB</button>
-        <button type="button" class="btn-sm" style="padding:2px 7px;font-size:11px" onclick="setModalBufferPreset('64 MB')">64 MB</button>
+      <div class="form-row"><label for="modal-input-wmem">Send (wmem_max)</label>
+        <input type="text" id="modal-input-wmem" placeholder="e.g. 16 MB">
       </div>
     </div>
-
-    <div class="divider">port forwarding (nftables)</div>
-
-    <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px">Forwarding Rules</span>
-        <button type="button" class="btn-sm" onclick="addModalRoutingRow()">＋ Add Rule</button>
-      </div>
-      <div style="max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:4px">
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
-          <thead>
-            <tr style="color:var(--text3);font-size:10px;text-align:left">
-              <th style="padding:4px 6px;width:60px">Proto</th>
-              <th style="padding:4px 6px;width:115px">Interface</th>
-              <th style="padding:4px 6px">Port / Range</th>
-              <th style="padding:4px 6px;width:80px">Forward To</th>
-              <th style="padding:4px 6px;width:24px"></th>
-            </tr>
-          </thead>
-          <tbody id="modalRoutingBody">
-            <!-- populated by JS -->
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="modal-footer" style="margin-top:22px">
-      <button class="btn-sm" onclick="closeModal('tuningModal')">Cancel</button>
-      <button class="btn" id="btn-save-tuning" onclick="saveModalTuning()">Save &amp; Apply</button>
+    <div class="preset-row">
+      <span class="muted tiny">Presets:</span>
+      <button type="button" class="btn-sm" onclick="setModalBufferPreset('8 MB')">8 MB</button>
+      <button type="button" class="btn-sm" onclick="setModalBufferPreset('16 MB')">16 MB</button>
+      <button type="button" class="btn-sm" onclick="setModalBufferPreset('32 MB')">32 MB</button>
+      <button type="button" class="btn-sm" onclick="setModalBufferPreset('64 MB')">64 MB</button>
     </div>
   </div>
-</div>
 
-<!-- ── EDIT UNIT MODAL ─────────────────────────────────────────────────────── -->
-<div id="editUnitModal" class="modal">
-  <div class="modal-box" style="max-width:760px;width:95%">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px">
-      <h4 style="margin:0">Edit Unit: <span id="editUnitName" style="color:var(--accent);font-family:var(--font-mono)"></span></h4>
-      <span id="editUnitPath" style="font-size:11px;color:var(--text3);font-family:var(--font-mono)"></span>
-    </div>
-    <div class="form-row" style="margin-bottom:12px">
-      <textarea id="editUnitContent" spellcheck="false" style="width:100%;height:52vh;font-family:var(--font-mono);font-size:12px;padding:12px;background:var(--bg3);border:1px solid var(--border);border-radius:10px;line-height:1.5;resize:vertical;color:var(--text1);box-sizing:border-box"></textarea>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:10px">
-      <label class="form-check" style="cursor:pointer;margin:0;user-select:none">
-        <input type="checkbox" id="editUnitApply" checked>
-        <span style="font-size:12px;color:var(--text2)">Reconcile &amp; reload systemd daemon</span>
-      </label>
-      <div class="modal-footer" style="margin:0">
-        <button class="btn-sm" onclick="closeModal('editUnitModal')">Cancel</button>
-        <button class="btn" id="saveUnitBtn" onclick="doSaveUnit()">Save Unit</button>
-      </div>
+  <div class="divider">Port forwarding (nftables)</div>
+  <div class="tuning-head">
+    <span class="tuning-heading">Forwarding Rules</span>
+    <button type="button" class="btn-sm" onclick="addModalRoutingRow()">＋ Add Rule</button>
+  </div>
+  <div class="rules-box">
+    <table>
+      <thead><tr>
+        <th>Proto</th><th>Interface</th><th>Port / Range</th><th>Forward To</th><th></th>
+      </tr></thead>
+      <tbody id="modalRoutingBody"></tbody>
+    </table>
+  </div>
+
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('tuningModal')">Cancel</button>
+    <button class="btn" id="btn-save-tuning" onclick="saveModalTuning()">Save &amp; Apply</button>
+  </div>
+</dialog>
+
+<!-- Edit Unit -->
+<dialog id="editUnitModal" class="modal xl">
+  <div class="modal-title-row">
+    <h2>Edit Unit: <span id="editUnitName" class="brand mono"></span></h2>
+    <span id="editUnitPath" class="muted small mono"></span>
+  </div>
+  <textarea id="editUnitContent" class="code-editor" spellcheck="false"></textarea>
+  <div class="unit-footer">
+    <label class="form-check"><input type="checkbox" id="editUnitApply" checked> Reconcile &amp; reload systemd daemon</label>
+    <div class="modal-footer">
+      <button class="btn-sm" onclick="closeModal('editUnitModal')">Cancel</button>
+      <button class="btn" id="saveUnitBtn" onclick="doSaveUnit()">Save Unit</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- 3x-ui Login -->
-<div id="xrayLoginModal" class="modal">
-  <div class="modal-box">
-    <h4>3x-ui Login</h4>
-    <p id="xrayLoginMsg" style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.5">Enter the 3x-ui panel credentials. They will be saved after a successful login.</p>
-    <div class="form-row"><label>Username</label><input id="xr_login_user" value="root" autocomplete="username"></div>
-    <div class="form-row"><label>Password</label><input id="xr_login_pass" type="password" autocomplete="current-password" onkeypress="if(event.key==='Enter')submitXrayLogin()"></div>
-    <div id="xrayLoginErr" style="color:var(--red);font-size:12px;min-height:16px;margin-top:4px"></div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('xrayLoginModal')">Cancel</button>
-      <button class="btn" id="xrayLoginBtn" onclick="submitXrayLogin()">Login</button>
-    </div>
+<dialog id="xrayLoginModal" class="modal">
+  <h2>3x-ui Login</h2>
+  <p id="xrayLoginMsg" class="xr-modal-sub">Enter the 3x-ui panel credentials. They will be saved after a successful login.</p>
+  <div class="form-row"><label for="xr_login_user">Username</label>
+    <input id="xr_login_user" value="root" autocomplete="username">
   </div>
-</div>
+  <div class="form-row"><label for="xr_login_pass">Password</label>
+    <input id="xr_login_pass" type="password" autocomplete="current-password" onkeypress="if(event.key==='Enter')submitXrayLogin()">
+  </div>
+  <div id="xrayLoginErr" class="form-error"></div>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('xrayLoginModal')">Cancel</button>
+    <button class="btn" id="xrayLoginBtn" onclick="submitXrayLogin()">Login</button>
+  </div>
+</dialog>
 
 <!-- Xray Client -->
-<div id="xrayClientModal" class="modal">
-  <div class="modal-box xr-modal-box">
-    <div class="xr-modal-head">
-      <div>
-        <h4 id="xrayClientModalTitle">Add Xray Client</h4>
-        <p class="xr-modal-sub">Configure access, limits, and inbound attachments for this client.</p>
-      </div>
-    </div>
-    <div class="xr-form-grid">
-      <div class="xr-field xr-span2">
-        <label>Email <span class="xr-req">*</span></label>
-        <input id="xr_email" placeholder="username" autocomplete="off">
-      </div>
-      <div class="xr-field">
-        <label>Traffic Limit</label>
-        <div class="xr-input-suffix">
-          <input id="xr_total" type="number" min="0" step="any" placeholder="0 = unlimited">
-          <span>GB</span>
-        </div>
-      </div>
-      <div class="xr-field">
-        <label>Expiry</label>
-        <input id="xr_expiry" type="datetime-local">
-      </div>
-      <div class="xr-field">
-        <label>Limit IP</label>
-        <input id="xr_limit_ip" type="number" min="0" placeholder="0 = unlimited">
-      </div>
-      <div class="xr-field">
-        <label>Limit Devices (HWID)</label>
-        <input id="xr_limit_hwid" type="number" min="0" placeholder="0 = unlimited">
-      </div>
-      <div class="xr-field">
-        <label>Flow</label>
-        <input id="xr_flow" placeholder="xtls-rprx-vision (optional)">
-      </div>
-      <div class="xr-field">
-        <label>Comment</label>
-        <input id="xr_comment" placeholder="Optional note">
-      </div>
-      <div class="xr-field xr-span2">
-        <label>Inbounds</label>
-        <div id="xrayInboundsChecks" class="xr-inbound-list"></div>
-        <div id="xrayInboundsHint" class="xr-hint"></div>
-      </div>
-    </div>
-    <div class="xr-enable-row">
-      <div>
-        <div class="xr-enable-title">Enabled</div>
-        <div class="xr-enable-sub">Client can connect immediately after saving.</div>
-      </div>
-      <label class="toggle"><input type="checkbox" id="xr_enable" checked><span class="toggle-slider"></span></label>
-    </div>
-    <div class="modal-footer xr-footer">
-      <button class="btn-sm" onclick="closeModal('xrayClientModal')">Cancel</button>
-      <button class="btn" id="xrayClientSaveBtn" onclick="saveXrayClient()">Save</button>
+<dialog id="xrayClientModal" class="modal lg">
+  <div class="xr-modal-head">
+    <div>
+      <h2 id="xrayClientModalTitle">Add Xray Client</h2>
+      <p class="xr-modal-sub">Configure access, limits, and inbound attachments for this client.</p>
     </div>
   </div>
-</div>
+  <div class="xr-form-grid">
+    <div class="xr-field xr-span2">
+      <label for="xr_email">Email <span class="xr-req">*</span></label>
+      <input id="xr_email" placeholder="username" autocomplete="off">
+    </div>
+    <div class="xr-field">
+      <label for="xr_total">Traffic Limit</label>
+      <div class="xr-input-suffix">
+        <input id="xr_total" type="number" min="0" step="any" placeholder="0 = unlimited">
+        <span>GB</span>
+      </div>
+    </div>
+    <div class="xr-field">
+      <label for="xr_expiry">Expiry</label>
+      <input id="xr_expiry" type="datetime-local">
+    </div>
+    <div class="xr-field">
+      <label for="xr_limit_ip">Limit IP</label>
+      <input id="xr_limit_ip" type="number" min="0" placeholder="0 = unlimited">
+    </div>
+    <div class="xr-field">
+      <label for="xr_limit_hwid">Limit Devices (HWID)</label>
+      <input id="xr_limit_hwid" type="number" min="0" placeholder="0 = unlimited">
+    </div>
+    <div class="xr-field">
+      <label for="xr_flow">Flow</label>
+      <input id="xr_flow" placeholder="xtls-rprx-vision (optional)">
+    </div>
+    <div class="xr-field">
+      <label for="xr_comment">Comment</label>
+      <input id="xr_comment" placeholder="Optional note">
+    </div>
+    <div class="xr-field xr-span2">
+      <label>Inbounds</label>
+      <div id="xrayInboundsChecks" class="xr-inbound-list"></div>
+      <div id="xrayInboundsHint" class="xr-hint"></div>
+    </div>
+  </div>
+  <div class="xr-enable-row">
+    <div>
+      <div class="xr-enable-title">Enabled</div>
+      <div class="xr-enable-sub">Client can connect immediately after saving.</div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="xr_enable" checked><span class="toggle-slider"></span></label>
+  </div>
+  <div class="modal-footer xr-footer">
+    <button class="btn-sm" onclick="closeModal('xrayClientModal')">Cancel</button>
+    <button class="btn" id="xrayClientSaveBtn" onclick="saveXrayClient()">Save</button>
+  </div>
+</dialog>
 
 <!-- Xray Links -->
-<div id="xrayLinksModal" class="modal">
-  <div class="modal-box" style="max-width:640px">
-    <h4>Client Links: <span id="xrayLinksTitle" style="color:var(--accent);font-family:var(--font-mono);font-size:13px"></span></h4>
-    <div id="xrayLinksBody"></div>
-    <div class="modal-footer">
-      <button class="btn-sm" onclick="closeModal('xrayLinksModal')">Close</button>
-    </div>
+<dialog id="xrayLinksModal" class="modal md">
+  <h2>Client Links: <span id="xrayLinksTitle" class="brand mono small"></span></h2>
+  <div id="xrayLinksBody"></div>
+  <div class="modal-footer">
+    <button class="btn-sm" onclick="closeModal('xrayLinksModal')">Close</button>
   </div>
-</div>
+</dialog>
 
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 
-<!-- ── SCRIPTS ────────────────────────────────────────────────────────────── -->
 <script src="../base1/cockpit.js"></script>
 <script src="js/srtunnel.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/dashboard.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/xray.js"></script>
-
 </body>
 </html>
