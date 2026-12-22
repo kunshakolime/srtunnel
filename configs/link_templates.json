@@ -1,0 +1,105 @@
+{
+  "xray": [
+    {
+      "id": "vless-xhttp",
+      "name": "VLESS XHTTP",
+      "group": "direct",
+      "template": "vless://{{uuid}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=none&encryption=none&host={{host}}&type=xhttp#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "port": "80",
+        "path": "/srvl/",
+        "tag": "xhttp🇬🇧"
+      }
+    },
+    {
+      "id": "vless-ws",
+      "name": "VLESS WS",
+      "group": "direct",
+      "template": "vless://{{uuid}}@{{host}}:{{port}}?security=none&encryption=none&type=ws&host={{host}}&path={{path}}#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "port": "80",
+        "path": "/srvlws",
+        "tag": "ws🇬🇧"
+      }
+    },
+    {
+      "id": "trojan-xhttp",
+      "name": "Trojan XHTTP",
+      "group": "direct",
+      "template": "trojan://{{password}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=none&host={{host}}&type=xhttp#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "port": "80",
+        "path": "/srtr/",
+        "tag": "tr-xhttp🇬🇧"
+      }
+    },
+    {
+      "id": "trojan-ws",
+      "name": "Trojan WS",
+      "group": "direct",
+      "template": "trojan://{{password}}@{{host}}:{{port}}?security=none&type=ws&host={{host}}&path={{path}}#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "port": "80",
+        "path": "/srtrws",
+        "tag": "tr-ws🇬🇧"
+      }
+    },
+    {
+      "id": "vless-xhttp-ssl",
+      "name": "VLESS XHTTP SSL",
+      "group": "ssl",
+      "template": "vless://{{uuid}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=tls&sni={{sni}}&encryption=none&host={{host}}&type=xhttp#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "sni": "{{domain}}",
+        "port": "443",
+        "path": "/srvl/",
+        "tag": "xhttp-ssl🇬🇧"
+      }
+    },
+    {
+      "id": "vless-ws-ssl",
+      "name": "VLESS WS SSL",
+      "group": "ssl",
+      "template": "vless://{{uuid}}@{{host}}:{{port}}?security=tls&sni={{sni}}&encryption=none&type=ws&host={{host}}&path={{path}}#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "sni": "{{domain}}",
+        "port": "443",
+        "path": "/srvlws",
+        "tag": "ws-ssl🇬🇧"
+      }
+    },
+    {
+      "id": "trojan-xhttp-ssl",
+      "name": "Trojan XHTTP SSL",
+      "group": "ssl",
+      "template": "trojan://{{password}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=tls&sni={{sni}}&host={{host}}&type=xhttp#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "sni": "{{domain}}",
+        "port": "443",
+        "path": "/srtr/",
+        "tag": "tr-xhttp-ssl🇬🇧"
+      }
+    },
+    {
+      "id": "trojan-ws-ssl",
+      "name": "Trojan WS SSL",
+      "group": "ssl",
+      "template": "trojan://{{password}}@{{host}}:{{port}}?security=tls&sni={{sni}}&type=ws&host={{host}}&path={{path}}#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "sni": "{{domain}}",
+        "port": "443",
+        "path": "/srtrws",
+        "tag": "tr-ws-ssl🇬🇧"
+      }
+    }
+  ],
+  "ssh": []
+}

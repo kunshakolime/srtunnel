@@ -578,6 +578,18 @@ def cmd_xray_links(args) -> int:
     return 0
 
 
+def cmd_xray_context(args) -> int:
+    from helpers import links
+    _emit(args, links.get_xray_context(args.email))
+    return 0
+
+
+def cmd_xray_templates(args) -> int:
+    from helpers import links
+    _emit(args, {"templates": links.load_templates("xray")})
+    return 0
+
+
 # ── tuning commands ───────────────────────────────────────────────────────────
 
 def cmd_tuning_get(args) -> int:
@@ -879,6 +891,15 @@ def main(argv: list[str] | None = None) -> int:
     _add_xray_client_commands(csub, include_list=True)
 
     _add_xray_client_commands(xsub, include_list=False)
+
+    p = xsub.add_parser("context", help="show client fields and URI templates for share links")
+    p.add_argument("email")
+    _add_json(p)
+    p.set_defaults(func=cmd_xray_context)
+
+    p = xsub.add_parser("templates", help="show share-link URI templates")
+    _add_json(p)
+    p.set_defaults(func=cmd_xray_templates)
 
     # ── service ──────────────────────────────────────────────────────────────
     service = sub.add_parser("service", help="manage srtunnel systemd units")

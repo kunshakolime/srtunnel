@@ -451,29 +451,231 @@ async function deleteXrayClient(email) {
   loadXray();
 }
 
+let _xrayLinkCtx = null;
+let _xrayLinkTemplates = [];
+let _xrayLinkTemplate = null;
+let _xrayLinkValues = {};
+
+const _xrayLinkFieldLabels = {
+  host: "Host",
+  sni: "SNI",
+  port: "Port",
+  path: "Path",
+  tag: "Tag",
+};
+const _xrayLinkFieldOrder = ["host", "sni", "port", "path", "tag"];
+
+function xrayLinkDomain(ctx) {
+  const pageHost = String(window.location.hostname || "").trim();
+  const configured = String((ctx && ctx.configured_domain) || "").trim();
+  const isLoopback = !pageHost ||
+    pageHost === "localhost" ||
+    pageHost === "::1" ||
+    pageHost === "[::1]" ||
+    pageHost.startsWith("127.");
+  if (isLoopback && configured && configured.toLowerCase() !== "example.com") {
+    return configured;
+  }
+  return pageHost;
+}
+
+function xrayLinkResolveDefault(value, ctx) {
+  return String(value == null ? "" : value).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
+    if (ctx && Object.prototype.hasOwnProperty.call(ctx, key) && ctx[key] != null) {
+      return String(ctx[key]);
+    }
+    return m;
+  });
+}
+
+function xrayLinkInitValues(tpl) {
+  const defaults = tpl && tpl.defaults && typeof tpl.defaults === "object" ? tpl.defaults : {};
+  const values = {};
+  for (const key of Object.keys(defaults)) {
+    values[key] = xrayLinkResolveDefault(defaults[key], _xrayLinkCtx);
+  }
+  _xrayLinkValues = values;
+}
+
+function xrayLinkFieldKeys(tpl) {
+  const keys = Object.keys((tpl && tpl.defaults) || {});
+  return keys.sort((a, b) => {
+    const ia = _xrayLinkFieldOrder.indexOf(a);
+    const ib = _xrayLinkFieldOrder.indexOf(b);
+    if (ia === -1 && ib === -1) return a.localeCompare(b);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+}
+
+function xrayLinkVars() {
+  const ctx = _xrayLinkCtx || {};
+  const vars = {
+    domain: ctx.domain || "",
+    email: ctx.email || "",
+    uuid: ctx.uuid || "",
+    password: ctx.password || "",
+    auth: ctx.auth || "",
+    flow: ctx.flow || "",
+    sub_id: ctx.sub_id || "",
+  };
+  for (const key of Object.keys(_xrayLinkValues)) {
+    vars[key] = _xrayLinkValues[key];
+  }
+  return vars;
+}
+
+function xrayLinkRender() {
+  const tpl = _xrayLinkTemplate;
+  if (!tpl) return { uri: "", missing: [] };
+  const vars = xrayLinkVars();
+  const missing = [];
+  const uri = String(tpl.template || "").replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
+    const value = Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : "";
+    if (value === null || value === undefined || String(value) === "") {
+      missing.push(key);
+      return "";
+    }
+    return String(value);
+  });
+  return { uri, missing: Array.from(new Set(missing)) };
+}
+
+function selectLinkTemplate(id) {
+  const tpl = _xrayLinkTemplates.find(t => t.id === id);
+  if (!tpl) return;
+  _xrayLinkTemplate = tpl;
+  xrayLinkInitValues(tpl);
+  renderXrayLinkBuilder();
+}
+
+function renderXrayLinkBuilder() {
+  const body = document.getElementById("xrayLinksBody");
+  const tpl = _xrayLinkTemplate;
+  if (!body || !tpl) return;
+
+  const groups = [
+    { key: "direct", label: "Direct / No SSL" },
+    { key: "ssl", label: "SSL / TLS" },
+  ];
+  const groupHtml = groups.map(group => {
+    const items = _xrayLinkTemplates.filter(t => (t.group || "direct") === group.key);
+    if (!items.length) return "";
+    const buttons = items.map(t => {
+      const active = t.id === tpl.id;
+      return `<button type="button" class="link-template-btn${active ? " active" : ""}" data-id="${escHtml(t.id)}" aria-pressed="${active}" onclick="selectLinkTemplate(this.dataset.id)">${escHtml(t.name || t.id)}</button>`;
+    }).join("");
+    return `<div class="link-template-group">
+      <div class="link-template-group-label">${escHtml(group.label)}</div>
+      <div class="link-template-buttons">${buttons}</div>
+    </div>`;
+  }).join("");
+
+  const fieldKeys = xrayLinkFieldKeys(tpl);
+  const fieldsHtml = fieldKeys.map(key => {
+    const value = _xrayLinkValues[key] == null ? "" : String(_xrayLinkValues[key]);
+    const label = _xrayLinkFieldLabels[key] || key;
+    return `<div class="link-field">
+      <label for="link_field_${escHtml(key)}">${escHtml(label)}</label>
+      <input id="link_field_${escHtml(key)}" data-key="${escHtml(key)}" type="text" value="${escHtml(value)}" oninput="updateLinkField(this.dataset.key,this.value)">
+    </div>`;
+  }).join("");
+
+  const isSsl = (tpl.group || "direct") === "ssl";
+  body.innerHTML = `
+    <div class="link-builder">
+      <div class="link-template-groups">${groupHtml}</div>
+      <div class="link-fields">${fieldsHtml || '<div class="muted small">No editable fields.</div>'}</div>
+      <div class="link-preview-wrap">
+        <div class="link-preview-bar">
+          <div class="link-preview-title">Generated URI
+            <span class="badge ${isSsl ? "badge-perm" : "badge-active"}">${isSsl ? "SSL / TLS" : "Direct"}</span>
+          </div>
+          <div class="link-preview-actions">
+            <button type="button" class="btn-sm" onclick="resetLinkFields()">Reset defaults</button>
+            <button type="button" class="btn" onclick="copyLinkPreview()">Copy</button>
+          </div>
+        </div>
+        <textarea id="linkPreview" class="link-preview" readonly onclick="this.select()"></textarea>
+        <div id="linkWarning" class="link-warning" style="display:none"></div>
+      </div>
+    </div>`;
+  updateLinkPreview();
+}
+
+function updateLinkField(key, value) {
+  _xrayLinkValues[key] = value;
+  updateLinkPreview();
+}
+
+function resetLinkFields() {
+  if (!_xrayLinkTemplate) return;
+  xrayLinkInitValues(_xrayLinkTemplate);
+  renderXrayLinkBuilder();
+}
+
+function updateLinkPreview() {
+  const preview = document.getElementById("linkPreview");
+  const warn = document.getElementById("linkWarning");
+  if (!preview || !_xrayLinkTemplate) return;
+  const result = xrayLinkRender();
+  preview.value = result.uri;
+  if (warn) {
+    if (result.missing.length) {
+      warn.textContent = "Missing value for: " + result.missing.join(", ");
+      warn.style.display = "";
+    } else {
+      warn.textContent = "";
+      warn.style.display = "none";
+    }
+  }
+}
+
+function copyLinkPreview() {
+  const preview = document.getElementById("linkPreview");
+  const link = preview ? preview.value : "";
+  if (!link) { toast("No link to copy", "err"); return; }
+  const fallback = () => {
+    if (preview) { preview.focus(); preview.select(); }
+    try {
+      if (document.execCommand("copy")) toast("Link copied");
+      else toast("Could not copy link", "err");
+    } catch (_) {
+      toast("Could not copy link", "err");
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(link).then(() => toast("Link copied")).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+
 async function showXrayLinks(email) {
   const body = document.getElementById("xrayLinksBody");
   document.getElementById("xrayLinksTitle").textContent = email;
+  _xrayLinkCtx = null;
+  _xrayLinkTemplates = [];
+  _xrayLinkTemplate = null;
+  _xrayLinkValues = {};
   body.innerHTML = '<div class="loading-sm"><span class="spinner"></span></div>';
   openModal("xrayLinksModal");
-  const r = await xrayRequest(["xray", "links", email]);
+  const r = await xrayRequest(["xray", "context", email]);
   if (r.loginRequired) { closeModal("xrayLinksModal"); showXrayLogin(r.error); return; }
   if (!r.ok) {
     body.innerHTML = `<div class="error small">${escHtml(r.error)}</div>`;
     return;
   }
-  const links = Array.isArray(r.data && r.data.links) ? r.data.links : [];
-  if (!links.length) {
-    body.innerHTML = '<div class="empty-state">No share links available for this client.</div>';
+  const data = r.data || {};
+  const templates = Array.isArray(data.templates)
+    ? data.templates.filter(t => t && t.id && t.template)
+    : [];
+  if (!templates.length) {
+    body.innerHTML = '<div class="empty-state">No link templates available.</div>';
     return;
   }
-  body.innerHTML = links.map(link => `
-    <div class="xray-link-row">
-      <input type="text" readonly value="${escHtml(link)}" onclick="this.select()">
-      <button class="btn-sm" data-link="${escHtml(link)}" onclick="copyXrayLink(this.dataset.link)">Copy</button>
-    </div>`).join("");
-}
-
-function copyXrayLink(link) {
-  navigator.clipboard.writeText(link).then(() => toast("Link copied"));
+  _xrayLinkCtx = Object.assign({}, data, { domain: xrayLinkDomain(data) });
+  _xrayLinkTemplates = templates;
+  selectLinkTemplate(templates[0].id);
 }

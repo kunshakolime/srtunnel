@@ -351,3 +351,97 @@ def get_client_links(email):
     data = _api(f"/panel/api/clients/links/{quote(email, safe='')}")
     links = data.get("obj") or []
     return links if isinstance(links, list) else []
+
+
+def _parse_settings(raw):
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def get_client_link_context(email):
+    """Return client credential fields used to fill link templates."""
+    email = str(email or "").strip()
+    if not email:
+        raise XuiError("Email is required")
+
+    data = _api("/panel/api/clients/list")
+    clients = data.get("obj") or []
+    client = None
+    if isinstance(clients, list):
+        for item in clients:
+            if isinstance(item, dict) and item.get("email") == email:
+                client = item
+                break
+    if client is None:
+        raise XuiError(f"Client not found: {email}")
+
+    inbound_ids = []
+    for raw in client.get("inboundIds") or []:
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if value not in inbound_ids:
+            inbound_ids.append(value)
+
+    fallback_uuid = str(client.get("uuid") or "").strip()
+    if not fallback_uuid:
+        raw_id = client.get("id")
+        if isinstance(raw_id, str) and raw_id.strip() and not raw_id.strip().isdigit():
+            fallback_uuid = raw_id.strip()
+    fallback_password = str(client.get("password") or "").strip()
+    fallback_auth = str(client.get("auth") or "").strip()
+
+    uuid = ""
+    password = ""
+    auth = ""
+    try:
+        inbounds_data = _api("/panel/api/inbounds/list")
+        inbounds = inbounds_data.get("obj") or []
+    except XuiLoginRequired:
+        raise
+    except XuiError as e:
+        logger.warning("3x-ui inbounds for link context: %s", e)
+        inbounds = []
+
+    if isinstance(inbounds, list):
+        for ib in inbounds:
+            if not isinstance(ib, dict):
+                continue
+            try:
+                ib_id = int(ib.get("id"))
+            except (TypeError, ValueError):
+                ib_id = None
+            if inbound_ids and ib_id not in inbound_ids:
+                continue
+            settings = _parse_settings(ib.get("settings"))
+            for entry in settings.get("clients") or []:
+                if not isinstance(entry, dict) or entry.get("email") != email:
+                    continue
+                if not uuid:
+                    uuid = str(entry.get("id") or entry.get("uuid") or "").strip()
+                if not password:
+                    password = str(entry.get("password") or "").strip()
+                if not auth:
+                    auth = str(entry.get("auth") or "").strip()
+                break
+            if uuid and password:
+                break
+
+    return {
+        "email": email,
+        "uuid": uuid or fallback_uuid,
+        "password": password or fallback_password,
+        "auth": auth or fallback_auth,
+        "flow": str(client.get("flow") or ""),
+        "comment": str(client.get("comment") or ""),
+        "sub_id": str(client.get("subId") or client.get("sub_id") or ""),
+        "inbound_ids": inbound_ids,
+    }

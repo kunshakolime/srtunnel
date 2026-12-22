@@ -310,6 +310,24 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(400px,100vw);he
 .xray-actions .btn-danger{padding:4px 10px;font-size:11px}
 .xray-link-row{display:flex;gap:6px;align-items:center;margin-bottom:10px}
 .xray-link-row input{flex:1;min-width:0;font-family:var(--font-mono);font-size:11px}
+.link-builder{display:flex;flex-direction:column;gap:16px}
+.link-template-groups{display:grid;gap:12px}
+.link-template-group{display:flex;flex-direction:column;gap:6px}
+.link-template-group-label{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}
+.link-template-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.link-template-btn{padding:5px 12px;border:1px solid var(--border2);border-radius:var(--pill);background:var(--surface);color:var(--text1);font-size:12px;font-weight:500;line-height:1.4;transition:background .15s,border-color .15s,color .15s}
+.link-template-btn:hover{border-color:var(--brand);background:var(--brand-bg)}
+.link-template-btn.active{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.link-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.link-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.link-field label{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}
+.link-field input{width:100%}
+.link-preview-wrap{display:flex;flex-direction:column;gap:4px}
+.link-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.link-preview-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.link-preview-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.link-preview{width:100%;min-height:82px;resize:vertical;font-family:var(--font-mono);font-size:11px;line-height:1.5;word-break:break-all;background:var(--surface-2)}
+.link-warning{font-size:11px;color:var(--red)}
 .login-card,.error-card{text-align:center;padding:28px}
 .login-prompt{font-size:13px;color:var(--text2);margin-bottom:14px}
 .error-card .error{margin-bottom:12px;font-size:13px}
@@ -355,6 +373,7 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(400px,100vw);he
   .app{padding:12px 12px 28px}
   .card{padding:14px}
   .xr-form-grid{grid-template-columns:1fr}
+  .link-fields{grid-template-columns:1fr}
   .xr-span2{grid-column:auto}
   .xr-inbound-list{grid-template-columns:1fr}
   .speed-results{grid-template-columns:1fr}
