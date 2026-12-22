@@ -1,4 +1,8 @@
 {
+  "ports": {
+    "http": ["80"],
+    "ssl": ["443", "9443"]
+  },
   "xray": [
     {
       "id": "vless-ws",
@@ -49,5 +53,11 @@
       }
     }
   ],
-  "ssh": []
+  "ssh": [
+    {
+      "id": "ssh-line",
+      "name": "SSH",
+      "template": "{{host}}:{{port}}@{{username}}:{{password}}"
+    }
+  ]
 }

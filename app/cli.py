@@ -610,6 +610,12 @@ def cmd_xray_template_delete(args) -> int:
     return 0
 
 
+def cmd_ssh_context(args) -> int:
+    from helpers import links
+    _emit(args, links.get_ssh_context(args.username))
+    return 0
+
+
 # ── tuning commands ───────────────────────────────────────────────────────────
 
 def cmd_tuning_get(args) -> int:
@@ -929,6 +935,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("id")
     _add_json(p)
     p.set_defaults(func=cmd_xray_template_delete)
+
+    # ── ssh ──────────────────────────────────────────────────────────────────
+    ssh_p = sub.add_parser("ssh", help="SSH share-link helpers")
+    sshsub = ssh_p.add_subparsers(dest="ssh_cmd", required=True)
+    p = sshsub.add_parser("context", help="show SSH link fields, templates and ports")
+    p.add_argument("username")
+    _add_json(p)
+    p.set_defaults(func=cmd_ssh_context)
 
     # ── service ──────────────────────────────────────────────────────────────
     service = sub.add_parser("service", help="manage srtunnel systemd units")

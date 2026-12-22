@@ -299,6 +299,7 @@ async function loadUsers() {
           <td class="small">${formatBytes(u.upload || 0)}</td>
           <td onclick="event.stopPropagation()">
             <div class="cell-actions">
+              <button class="btn-sm btn-icon" data-user="${escHtml(u.username)}" onclick="showSshLinks(this.dataset.user)">SSH</button>
               <button class="${isActive ? "btn-sm" : "btn-green"} btn-icon" data-user="${escHtml(u.username)}" data-active="${isActive}" onclick="doToggleActive(this.dataset.user, this.dataset.active === 'true')">${isActive ? "Disable" : "Enable"}</button>
               <button class="btn-danger btn-icon" data-username="${escHtml(u.username)}" onclick="deleteUser(this.dataset.username)">Delete</button>
             </div>
@@ -438,6 +439,7 @@ async function openUserPanel(username) {
   `;
   const isActive = u.status === "Active";
   document.getElementById("panel_actions").innerHTML = `
+    <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="closePanel();showSshLinks(this.dataset.user)">SSH Links</button>
     <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openPwdModal(this.dataset.user)">Password</button>
     <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openExpiryModal(this.dataset.user)">Expiry</button>
     <button class="btn-sm" data-user="${escHtml(u.username)}" data-max="${u.max_logins || 0}" onclick="openMaxlogModal(this.dataset.user, parseInt(this.dataset.max))">Max Logins</button>

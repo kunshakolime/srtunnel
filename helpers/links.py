@@ -55,16 +55,57 @@ def _write_runtime_data(data: dict) -> None:
     os.replace(tmp, RUNTIME_TEMPLATES_FILE)
 
 
+def _read_default_data() -> dict:
+    try:
+        return _read_templates_file(DEFAULT_TEMPLATES_FILE)
+    except Exception as e:
+        logger.error("Cannot read default link templates: %s", e)
+        return {}
+
+
 def load_templates(kind: str = "xray") -> list[dict]:
     """Load templates from the runtime override if present, else the repo default."""
     data = _active_data()
     items = data.get(kind) or []
+    if kind != "xray" and not items:
+        # Runtime override files created before a template kind existed still
+        # fall back to the tracked defaults for that kind.
+        items = _read_default_data().get(kind) or []
     if not isinstance(items, list):
         return []
     return [
         item for item in items
         if isinstance(item, dict) and item.get("id") and item.get("template")
     ]
+
+
+def _clean_port_list(value, fallback: list[str]) -> list[str]:
+    if not isinstance(value, list):
+        return list(fallback)
+    ports = []
+    for port in value:
+        text = str(port).strip()
+        if text and text not in ports:
+            ports.append(text)
+    return ports or list(fallback)
+
+
+def load_port_options() -> dict:
+    """Return nginx ports that actually route Xray/SSH traffic."""
+    defaults = {"http": ["80"], "ssl": ["443", "9443"]}
+    data = _active_data()
+    ports = data.get("ports")
+    if not isinstance(ports, dict):
+        ports = _read_default_data().get("ports")
+    if not isinstance(ports, dict):
+        ports = {}
+    default_ports = _read_default_data().get("ports")
+    if not isinstance(default_ports, dict):
+        default_ports = {}
+    return {
+        "http": _clean_port_list(ports.get("http"), _clean_port_list(default_ports.get("http"), defaults["http"])),
+        "ssl": _clean_port_list(ports.get("ssl"), _clean_port_list(default_ports.get("ssl"), defaults["ssl"])),
+    }
 
 
 def _clean_defaults(value) -> dict:
@@ -169,4 +210,20 @@ def get_xray_context(email: str) -> dict:
     ctx = xui.get_client_link_context(email)
     ctx["configured_domain"] = configured_domain()
     ctx["templates"] = load_templates("xray")
+    ctx["ports"] = load_port_options()
     return ctx
+
+
+def get_ssh_context(username: str) -> dict:
+    from helpers import users
+
+    username = str(username or "").strip()
+    user = users.get_user(username) if username else None
+    user = user if isinstance(user, dict) else {}
+    return {
+        "username": user.get("username") or username,
+        "password": user.get("password") or "",
+        "configured_domain": configured_domain(),
+        "templates": load_templates("ssh"),
+        "ports": load_port_options(),
+    }

@@ -337,6 +337,21 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(400px,100vw);he
 .link-field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .link-field label{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}
 .link-field input{width:100%}
+.link-port-pills-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
+.link-port-group{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.link-port-group-label{font-size:9px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--text3)}
+.link-port-pills{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.link-port-pill{padding:2px 9px;border:1px solid var(--border2);border-radius:var(--pill);background:var(--surface);color:var(--text1);font-family:var(--font-mono);font-size:11px;line-height:1.5;transition:background .15s,border-color .15s,color .15s}
+.link-port-pill:hover{border-color:var(--brand);background:var(--brand-bg)}
+.link-port-pill.active{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.ssh-link-builder{gap:12px}
+.ssh-link-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ssh-line-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2)}
+.ssh-line-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ssh-line-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.ssh-line-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ssh-line-pills{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ssh-line-value{min-height:46px;resize:none;background:var(--surface)}
 .link-preview-wrap{display:flex;flex-direction:column;gap:4px}
 .link-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .link-preview-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
@@ -388,7 +403,7 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(400px,100vw);he
   .app{padding:12px 12px 28px}
   .card{padding:14px}
   .xr-form-grid{grid-template-columns:1fr}
-  .link-fields{grid-template-columns:1fr}
+  .link-fields,.ssh-link-fields{grid-template-columns:1fr}
   .xr-span2{grid-column:auto}
   .xr-inbound-list{grid-template-columns:1fr}
   .speed-results{grid-template-columns:1fr}

@@ -484,6 +484,37 @@ function xrayLinkDomain(ctx) {
   return pageHost;
 }
 
+function xrayLinkPorts() {
+  const raw = (_xrayLinkCtx && _xrayLinkCtx.ports) || {};
+  const clean = arr => Array.isArray(arr)
+    ? arr.map(v => String(v == null ? "" : v).trim()).filter(Boolean)
+    : [];
+  const http = clean(raw.http);
+  const ssl = clean(raw.ssl);
+  return {
+    http: http.length ? http : ["80"],
+    ssl: ssl.length ? ssl : ["443", "9443"],
+  };
+}
+
+function xrayLinkPortPillsHtml(current, supportsSsl, isSsl) {
+  const ports = xrayLinkPorts();
+  const currentText = String(current == null ? "" : current);
+  const group = (label, kind, list) => {
+    if (!list.length) return "";
+    const pills = list.map(port => {
+      const active = currentText === port;
+      return `<button type="button" class="link-port-pill${active ? " active" : ""}" data-port="${escHtml(port)}" data-group="${kind}" aria-pressed="${active}" onclick="selectLinkPort(this.dataset.port,this.dataset.group)">${escHtml(port)}</button>`;
+    }).join("");
+    return `<span class="link-port-group"><span class="link-port-group-label">${label}</span><span class="link-port-pills">${pills}</span></span>`;
+  };
+  const parts = [];
+  if (supportsSsl || !isSsl) parts.push(group("HTTP", "http", ports.http));
+  if (supportsSsl || isSsl) parts.push(group("SSL", "ssl", ports.ssl));
+  if (!parts.length) return "";
+  return `<div class="link-port-pills-wrap">${parts.join("")}</div>`;
+}
+
 function xrayLinkResolveDefault(value, ctx) {
   return String(value == null ? "" : value).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
     if (ctx && Object.prototype.hasOwnProperty.call(ctx, key) && ctx[key] != null) {
@@ -718,14 +749,57 @@ function toggleLinkSsl(checked) {
   }
   if (next && Object.prototype.hasOwnProperty.call(current, "sni")) carry.sni = current.sni;
   if (Object.prototype.hasOwnProperty.call(current, "port")) {
-    const oldDefaultPort = oldSsl ? "443" : "80";
-    const newDefaultPort = next ? "443" : "80";
-    carry.port = String(current.port) === oldDefaultPort ? newDefaultPort : current.port;
+    const ports = xrayLinkPorts();
+    const oldPorts = oldSsl ? ports.ssl : ports.http;
+    const oldDefaultPort = oldSsl ? (ports.ssl[0] || "443") : (ports.http[0] || "80");
+    const newDefaultPort = next ? (ports.ssl[0] || "443") : (ports.http[0] || "80");
+    const portVal = String(current.port);
+    carry.port = (oldPorts.includes(portVal) || portVal === oldDefaultPort) ? newDefaultPort : current.port;
   }
   _xrayLinkSsl = next;
   xrayLinkInitValues(_xrayLinkTemplate, next, carry);
   xrayLinkPersistIfModified();
   xrayLinkSaveSelection();
+  renderXrayLinkBuilder();
+}
+
+function selectLinkPort(port, group) {
+  port = String(port == null ? "" : port);
+  if (!_xrayLinkTemplate || !port) return;
+  const supportsSsl = xrayLinkSupportsSsl(_xrayLinkTemplate);
+  if (supportsSsl && group === "ssl" && !_xrayLinkSsl) {
+    const current = Object.assign({}, _xrayLinkValues);
+    const carry = {};
+    for (const key of ["host", "path", "tag"]) {
+      if (Object.prototype.hasOwnProperty.call(current, key)) carry[key] = current[key];
+    }
+    if (Object.prototype.hasOwnProperty.call(current, "sni")) carry.sni = current.sni;
+    carry.port = port;
+    _xrayLinkSsl = true;
+    xrayLinkInitValues(_xrayLinkTemplate, true, carry);
+    _xrayLinkValues.port = port;
+    xrayLinkPersistIfModified();
+    xrayLinkSaveSelection();
+    renderXrayLinkBuilder();
+    return;
+  }
+  if (supportsSsl && group === "http" && _xrayLinkSsl) {
+    const current = Object.assign({}, _xrayLinkValues);
+    const carry = {};
+    for (const key of ["host", "path", "tag"]) {
+      if (Object.prototype.hasOwnProperty.call(current, key)) carry[key] = current[key];
+    }
+    carry.port = port;
+    _xrayLinkSsl = false;
+    xrayLinkInitValues(_xrayLinkTemplate, false, carry);
+    _xrayLinkValues.port = port;
+    xrayLinkPersistIfModified();
+    xrayLinkSaveSelection();
+    renderXrayLinkBuilder();
+    return;
+  }
+  _xrayLinkValues.port = port;
+  xrayLinkPersistIfModified();
   renderXrayLinkBuilder();
 }
 
@@ -752,9 +826,11 @@ function renderXrayLinkBuilder() {
   const fieldsHtml = fieldKeys.map(key => {
     const value = _xrayLinkValues[key] == null ? "" : String(_xrayLinkValues[key]);
     const label = _xrayLinkFieldLabels[key] || key;
+    const portPills = key === "port" ? xrayLinkPortPillsHtml(value, supportsSsl, isSsl) : "";
     return `<div class="link-field">
       <label for="link_field_${escHtml(key)}">${escHtml(label)}</label>
       <input id="link_field_${escHtml(key)}" data-key="${escHtml(key)}" type="text" value="${escHtml(value)}" oninput="updateLinkField(this.dataset.key,this.value)">
+      ${portPills}
     </div>`;
   }).join("");
 
@@ -1043,4 +1119,195 @@ async function showXrayLinks(email) {
   const chosen = templates.find(t => t.id === selectedId);
   _xrayLinkSsl = !!(saved.template === selectedId && saved.ssl && chosen && xrayLinkSupportsSsl(chosen));
   selectLinkTemplate(selectedId);
+}
+
+// ── SSH links ────────────────────────────────────────────────────────────────
+
+let _sshLinkCtx = null;
+let _sshLinkTemplate = "";
+let _sshLinkValues = {};
+let _sshLinkPorts = { proxy: "", ssl: "" };
+
+const _sshLinkPrefsStoreName = "srtunnel.sshLinkPrefs.v1";
+
+function sshLinkPorts() {
+  const raw = (_sshLinkCtx && _sshLinkCtx.ports) || {};
+  const clean = arr => Array.isArray(arr)
+    ? arr.map(v => String(v == null ? "" : v).trim()).filter(Boolean)
+    : [];
+  const proxy = clean(raw.http);
+  const ssl = clean(raw.ssl);
+  return {
+    proxy: proxy.length ? proxy : ["80"],
+    ssl: ssl.length ? ssl : ["443", "9443"],
+  };
+}
+
+function sshLinkReadPrefs() {
+  const store = xrayLinkReadStore(_sshLinkPrefsStoreName);
+  return {
+    host: typeof store.host === "string" ? store.host : "",
+    proxy: typeof store.proxy === "string" ? store.proxy : "",
+    ssl: typeof store.ssl === "string" ? store.ssl : "",
+  };
+}
+
+function sshLinkSavePrefs() {
+  xrayLinkWriteStore(_sshLinkPrefsStoreName, {
+    host: _sshLinkValues.host == null ? "" : String(_sshLinkValues.host),
+    proxy: _sshLinkPorts.proxy,
+    ssl: _sshLinkPorts.ssl,
+  });
+}
+
+function sshLinkLine(port) {
+  const template = _sshLinkTemplate || "{{host}}:{{port}}@{{username}}:{{password}}";
+  const vars = Object.assign({}, _sshLinkValues, { port: String(port == null ? "" : port) });
+  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => {
+    if (!Object.prototype.hasOwnProperty.call(vars, key)) return "";
+    const value = vars[key];
+    return value == null ? "" : String(value);
+  });
+}
+
+function sshLinkPillsHtml(kind, ports, selected) {
+  return ports.map(port => {
+    const active = String(selected) === port;
+    return `<button type="button" class="link-port-pill${active ? " active" : ""}" data-kind="${escHtml(kind)}" data-port="${escHtml(port)}" aria-pressed="${active}" onclick="selectSshLinkPort(this.dataset.kind,this.dataset.port)">${escHtml(port)}</button>`;
+  }).join("");
+}
+
+function sshLinkCard(kind, title, badgeClass, badgeText, line, pillsHtml) {
+  const taId = "sshLine_" + kind;
+  return `<div class="ssh-line-card">
+    <div class="ssh-line-head">
+      <div class="ssh-line-title">${escHtml(title)} <span class="badge ${badgeClass}">${escHtml(badgeText)}</span></div>
+      <div class="ssh-line-actions">
+        ${pillsHtml ? `<span class="ssh-line-pills">${pillsHtml}</span>` : ""}
+        <button type="button" class="btn-sm" onclick="copySshLine('${taId}','${escHtml(title)}')">Copy</button>
+      </div>
+    </div>
+    <textarea id="${taId}" class="link-preview ssh-line-value" readonly onclick="this.select()">${escHtml(line)}</textarea>
+  </div>`;
+}
+
+function renderSshLinkBuilder() {
+  const body = document.getElementById("sshLinksBody");
+  if (!body) return;
+  const ports = sshLinkPorts();
+  if (!ports.proxy.includes(_sshLinkPorts.proxy)) _sshLinkPorts.proxy = ports.proxy[0];
+  if (!ports.ssl.includes(_sshLinkPorts.ssl)) _sshLinkPorts.ssl = ports.ssl[0];
+
+  const host = _sshLinkValues.host == null ? "" : String(_sshLinkValues.host);
+  const username = _sshLinkValues.username == null ? "" : String(_sshLinkValues.username);
+  const password = _sshLinkValues.password == null ? "" : String(_sshLinkValues.password);
+
+  body.innerHTML = `
+    <div class="link-builder ssh-link-builder">
+      <div class="ssh-link-fields">
+        <div class="link-field">
+          <label for="sshLinkHost">Host</label>
+          <input id="sshLinkHost" type="text" value="${escHtml(host)}" oninput="updateSshLinkField('host',this.value)">
+        </div>
+        <div class="link-field">
+          <label for="sshLinkUsername">Username</label>
+          <input id="sshLinkUsername" type="text" value="${escHtml(username)}" oninput="updateSshLinkField('username',this.value)">
+        </div>
+        <div class="link-field">
+          <label for="sshLinkPassword">Password</label>
+          <input id="sshLinkPassword" type="text" value="${escHtml(password)}" oninput="updateSshLinkField('password',this.value)">
+        </div>
+      </div>
+      ${sshLinkCard("direct", "Direct", "badge-active", "Port 22", sshLinkLine("22"), "")}
+      ${sshLinkCard(
+        "proxy",
+        "Proxy",
+        "badge-active",
+        "Port " + _sshLinkPorts.proxy,
+        sshLinkLine(_sshLinkPorts.proxy),
+        `<span class="link-port-group-label">HTTP</span>${sshLinkPillsHtml("proxy", ports.proxy, _sshLinkPorts.proxy)}`
+      )}
+      ${sshLinkCard(
+        "ssl",
+        "SSL / HTTPS",
+        "badge-ssl",
+        "SSL · Port " + _sshLinkPorts.ssl,
+        sshLinkLine(_sshLinkPorts.ssl),
+        `<span class="link-port-group-label">SSL</span>${sshLinkPillsHtml("ssl", ports.ssl, _sshLinkPorts.ssl)}`
+      )}
+    </div>`;
+}
+
+function updateSshLinkField(key, value) {
+  _sshLinkValues[key] = value;
+  if (key === "host") sshLinkSavePrefs();
+  const lines = {
+    direct: sshLinkLine("22"),
+    proxy: sshLinkLine(_sshLinkPorts.proxy),
+    ssl: sshLinkLine(_sshLinkPorts.ssl),
+  };
+  for (const kind of Object.keys(lines)) {
+    const el = document.getElementById("sshLine_" + kind);
+    if (el) el.value = lines[kind];
+  }
+}
+
+function selectSshLinkPort(kind, port) {
+  port = String(port == null ? "" : port);
+  if (!port) return;
+  if (kind === "proxy") _sshLinkPorts.proxy = port;
+  else if (kind === "ssl") _sshLinkPorts.ssl = port;
+  else return;
+  sshLinkSavePrefs();
+  renderSshLinkBuilder();
+}
+
+function copySshLine(id, label) {
+  const el = document.getElementById(id);
+  const text = el ? String(el.value || "") : "";
+  if (!text) { toast("No link to copy", "err"); return; }
+  const fallback = () => {
+    if (el) { el.focus(); el.select(); }
+    try {
+      if (document.execCommand("copy")) toast(`${label} link copied`);
+      else toast("Could not copy link", "err");
+    } catch (_) {
+      toast("Could not copy link", "err");
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(`${label} link copied`)).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+
+async function showSshLinks(username) {
+  const body = document.getElementById("sshLinksBody");
+  const title = document.getElementById("sshLinksTitle");
+  if (!body) return;
+  if (title) title.textContent = username || "";
+  _sshLinkCtx = null;
+  _sshLinkTemplate = "";
+  _sshLinkValues = {};
+  _sshLinkPorts = { proxy: "", ssl: "" };
+  body.innerHTML = '<div class="loading-sm"><span class="spinner"></span></div>';
+  openModal("sshLinksModal");
+  const r = await xrayRequest(["ssh", "context", username]);
+  if (!r.ok) {
+    body.innerHTML = `<div class="error small">${escHtml(r.error)}</div>`;
+    return;
+  }
+  const data = r.data || {};
+  const templates = Array.isArray(data.templates) ? data.templates.filter(t => t && t.template) : [];
+  _sshLinkTemplate = templates.length ? String(templates[0].template) : "{{host}}:{{port}}@{{username}}:{{password}}";
+  _sshLinkCtx = Object.assign({}, data, { domain: xrayLinkDomain(data) });
+  const prefs = sshLinkReadPrefs();
+  _sshLinkPorts = { proxy: prefs.proxy, ssl: prefs.ssl };
+  _sshLinkValues = {
+    host: prefs.host || _sshLinkCtx.domain || "",
+    username: data.username || username || "",
+    password: data.password || "",
+  };
+  renderSshLinkBuilder();
 }
