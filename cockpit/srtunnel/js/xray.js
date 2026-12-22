@@ -468,7 +468,7 @@ const _xrayLinkFieldLabels = {
   path: "Path",
   tag: "Tag",
 };
-const _xrayLinkFieldOrder = ["host", "sni", "port", "path", "tag"];
+const _xrayLinkFieldOrder = ["host", "port", "sni", "path", "tag"];
 
 function xrayLinkDomain(ctx) {
   const pageHost = String(window.location.hostname || "").trim();
@@ -861,7 +861,7 @@ function renderXrayLinkBuilder() {
             <button type="button" class="btn" onclick="copyLinkPreview()">Copy</button>
           </div>
         </div>
-        <textarea id="linkPreview" class="link-preview" readonly onclick="this.select()"></textarea>
+        <input id="linkPreview" class="link-preview link-preview-single" type="text" readonly onclick="this.select()">
         <div id="linkWarning" class="link-warning" style="display:none"></div>
       </div>
     </div>`;
@@ -1177,17 +1177,18 @@ function sshLinkPillsHtml(kind, ports, selected) {
   }).join("");
 }
 
-function sshLinkCard(kind, title, badgeClass, badgeText, line, pillsHtml) {
-  const taId = "sshLine_" + kind;
+function sshLinkCard(kind, title, badgeClass, badgeText, line, pillsHtml, note) {
+  const inputId = "sshLine_" + kind;
   return `<div class="ssh-line-card">
     <div class="ssh-line-head">
       <div class="ssh-line-title">${escHtml(title)} <span class="badge ${badgeClass}">${escHtml(badgeText)}</span></div>
       <div class="ssh-line-actions">
         ${pillsHtml ? `<span class="ssh-line-pills">${pillsHtml}</span>` : ""}
-        <button type="button" class="btn-sm" onclick="copySshLine('${taId}','${escHtml(title)}')">Copy</button>
+        <button type="button" class="btn-sm" onclick="copySshLine('${inputId}','${escHtml(title)}')">Copy</button>
       </div>
     </div>
-    <textarea id="${taId}" class="link-preview ssh-line-value" readonly onclick="this.select()">${escHtml(line)}</textarea>
+    <input id="${inputId}" class="link-preview ssh-line-value" type="text" readonly onclick="this.select()" value="${escHtml(line)}">
+    ${note ? `<div class="ssh-line-note">${escHtml(note)}</div>` : ""}
   </div>`;
 }
 
@@ -1233,8 +1234,12 @@ function renderSshLinkBuilder() {
         "badge-ssl",
         "SSL · Port " + _sshLinkPorts.ssl,
         sshLinkLine(_sshLinkPorts.ssl),
-        `<span class="link-port-group-label">SSL</span>${sshLinkPillsHtml("ssl", ports.ssl, _sshLinkPorts.ssl)}`
+        `<span class="link-port-group-label">SSL</span>${sshLinkPillsHtml("ssl", ports.ssl, _sshLinkPorts.ssl)}`,
+        "Default is HTTPS except for configured SNIs."
       )}
+      <div class="ssh-link-footer">
+        <button type="button" class="btn-sm" onclick="resetSshLinkDefaults()">Reset defaults</button>
+      </div>
     </div>`;
 }
 
@@ -1282,6 +1287,18 @@ function copySshLine(id, label) {
   }
 }
 
+function resetSshLinkDefaults() {
+  if (!_sshLinkCtx) return;
+  try { localStorage.removeItem(_sshLinkPrefsStoreName); } catch (_) {}
+  _sshLinkPorts = { proxy: "", ssl: "" };
+  _sshLinkValues = {
+    host: _sshLinkCtx.domain || "",
+    username: _sshLinkCtx.username || "",
+    password: _sshLinkCtx.password || "",
+  };
+  renderSshLinkBuilder();
+}
+
 async function showSshLinks(username) {
   const body = document.getElementById("sshLinksBody");
   const title = document.getElementById("sshLinksTitle");
@@ -1301,13 +1318,17 @@ async function showSshLinks(username) {
   const data = r.data || {};
   const templates = Array.isArray(data.templates) ? data.templates.filter(t => t && t.template) : [];
   _sshLinkTemplate = templates.length ? String(templates[0].template) : "{{host}}:{{port}}@{{username}}:{{password}}";
-  _sshLinkCtx = Object.assign({}, data, { domain: xrayLinkDomain(data) });
+  _sshLinkCtx = Object.assign({}, data, {
+    domain: xrayLinkDomain(data),
+    username: data.username || username || "",
+    password: data.password || "",
+  });
   const prefs = sshLinkReadPrefs();
   _sshLinkPorts = { proxy: prefs.proxy, ssl: prefs.ssl };
   _sshLinkValues = {
     host: prefs.host || _sshLinkCtx.domain || "",
-    username: data.username || username || "",
-    password: data.password || "",
+    username: _sshLinkCtx.username,
+    password: _sshLinkCtx.password,
   };
   renderSshLinkBuilder();
 }
