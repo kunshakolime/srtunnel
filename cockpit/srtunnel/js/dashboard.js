@@ -260,8 +260,26 @@ async function saveModalTuning() {
 }
 
 // ── Users ─────────────────────────────────────────────────────────────────────
+let _usersRows = [];
+
 function showUsersLoading() {
   document.getElementById("usersBody").innerHTML = '<tr><td colspan="10" class="loading"><span class="spinner"></span></td></tr>';
+}
+
+function userStatusFlags(status, expires) {
+  const s = String(status || "");
+  const disabled = s === "Disabled";
+  let t = NaN;
+  if (expires) {
+    const parsed = Date.parse(expires);
+    if (!isNaN(parsed)) t = parsed;
+  }
+  const now = Date.now();
+  const expiredByDate = !isNaN(t) && t <= now;
+  const expired = s === "Expired" || (s === "Active" && expiredByDate);
+  const expiring = s === "Active" && !expired && !isNaN(t) && (t - now) <= 3 * 86400000;
+  const active = s === "Active" && !expired;
+  return { active, disabled, expired, expiring };
 }
 
 async function loadUsers() {
@@ -285,12 +303,14 @@ async function loadUsers() {
       const connDisplay = max ? `${conns}/${max}` : conns;
 
       const isActive = u.status === "Active";
-      const expiry = u.status === "Disabled" ? "—" : (u.expires ? escHtml(u.expires.substring(0, 10)) : "Never");
-      rows.push(`
+      const flags = userStatusFlags(u.status, u.expires);
+      const expiry = u.status === "Disabled" ? "—" : (u.expires ? escHtml(String(u.expires).substring(0, 10)) : "Never");
+      const badgeClass = u.status === "Active" ? "badge-active" : (u.status === "Expired" ? "badge-temp" : "badge-inactive");
+      const html = `
         <tr class="row-link" onclick="openUserPanel('${escHtml(u.username)}')">
           <td><strong class="mono">${escHtml(u.username)}</strong></td>
           <td><code>${escHtml(u.password)}</code></td>
-          <td><span class="badge ${isActive ? "badge-active" : "badge-inactive"}">${escHtml(u.status)}</span></td>
+          <td><span class="badge ${badgeClass}">${escHtml(u.status)}</span></td>
           <td class="mono small">${expiry}</td>
           <td class="small">${u.services && u.services.length ? escHtml(u.services.join(", ")) : "—"}</td>
           <td class="mono small">${escHtml(u.shell || "—")}</td>
@@ -305,7 +325,12 @@ async function loadUsers() {
             </div>
           </td>
         </tr>
-      `);
+      `;
+      const hay = [
+        u.username, u.password, u.status, u.expires,
+        ...(u.services || []), u.shell,
+      ].join(" ").toLowerCase();
+      rows.push(Object.assign({ html, hay, username: u.username }, flags));
     }
 
     // 2. Process System/SSH-only Users (those not in the users file, online or offline)
@@ -329,11 +354,12 @@ async function loadUsers() {
       }
     }
     for (const s of nonDbUsers.values()) {
+      const flags = userStatusFlags(s.status, s.expires);
       const statusBadge = s.status
-        ? `<span class="badge ${s.status === "Active" ? "badge-active" : "badge-inactive"}">${escHtml(s.status)}</span>`
+        ? `<span class="badge ${s.status === "Active" ? "badge-active" : (s.status === "Expired" ? "badge-temp" : "badge-inactive")}">${escHtml(s.status)}</span>`
         : "—";
-      const expiryText = s.status === "Disabled" ? "—" : (s.expires ? escHtml(s.expires.substring(0, 10)) : (s.status ? "Never" : "—"));
-      rows.push(`
+      const expiryText = s.status === "Disabled" ? "—" : (s.expires ? escHtml(String(s.expires).substring(0, 10)) : (s.status ? "Never" : "—"));
+      const html = `
         <tr class="row-dimmed" title="Not in users file (Linux account)">
           <td><strong class="mono">${escHtml(s.username)}</strong></td>
           <td>—</td>
@@ -346,22 +372,94 @@ async function loadUsers() {
           <td class="small">${formatBytes(s.upload || 0)}</td>
           <td>—</td>
         </tr>
-      `);
+      `;
+      const hay = [
+        s.username, s.status, s.expires, s.shell, s.status ? "ssh" : "",
+      ].join(" ").toLowerCase();
+      rows.push(Object.assign({ html, hay, username: s.username }, flags));
     }
 
-    // 3. Render to DOM
-    const bodyEl = document.getElementById("usersBody");
-    if (bodyEl) {
-      bodyEl.innerHTML = rows.join("") || '<tr><td colspan="10" class="empty-state">No users found</td></tr>';
-    }
-
+    _usersRows = rows;
     const countEl = document.getElementById("userCount");
     if (countEl) countEl.textContent = userList.length;
+    filterUsers();
   } catch (e) {
     console.error("loadUsers error:", e);
+    _usersRows = [];
+    const statsEl = document.getElementById("usersStats");
+    if (statsEl) statsEl.style.display = "none";
     const bodyEl = document.getElementById("usersBody");
     if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="10" class="error">Error: ${escHtml(e.message)}</td></tr>`;
   }
+}
+
+function usersMatchesFilter(row, q, filter) {
+  if (q && !row.hay.includes(q)) return false;
+  if (filter === "active") return row.active;
+  if (filter === "disabled") return row.disabled;
+  if (filter === "expired") return row.expired;
+  if (filter === "expiring") return row.expiring;
+  return true;
+}
+
+function renderUsersStats() {
+  const stats = document.getElementById("usersStats");
+  if (!stats) return;
+  const filterEl = document.getElementById("usersFilter");
+  const currentFilter = filterEl ? filterEl.value : "";
+  const total = _usersRows.length;
+  const active = _usersRows.filter(r => r.active).length;
+  const disabled = _usersRows.filter(r => r.disabled).length;
+  const expired = _usersRows.filter(r => r.expired).length;
+  const expiring = _usersRows.filter(r => r.expiring).length;
+  const card = (filter, label, value, tone, sub) => `
+    <div class="metric clickable${currentFilter === filter ? " metric-selected" : ""}" data-filter="${filter}" role="button" tabindex="0"
+         onclick="setUsersFilter(this.dataset.filter)"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setUsersFilter(this.dataset.filter)}">
+      <div class="metric-label">${label}</div>
+      <div class="metric-value${tone ? " tone-" + tone : ""}">${value}</div>
+      <div class="metric-sub">${sub}</div>
+    </div>`;
+  stats.style.display = "grid";
+  stats.innerHTML =
+    card("", "Total Users", total, "", `${disabled} disabled`) +
+    card("active", "Active", active, "green", "ready to connect") +
+    card("disabled", "Disabled", disabled, "red", "access paused") +
+    card("expired", "Expired", expired, "yellow", "past expiry") +
+    card("expiring", "Expiring Soon", expiring, "yellow", "within 3 days");
+}
+
+function renderUsersTable() {
+  const q = (document.getElementById("usersSearch")?.value || "").trim().toLowerCase();
+  const filter = document.getElementById("usersFilter")?.value || "";
+  const visible = _usersRows.filter(row => usersMatchesFilter(row, q, filter));
+  const bodyEl = document.getElementById("usersBody");
+  if (bodyEl) {
+    bodyEl.innerHTML = visible.map(row => row.html).join("")
+      || `<tr><td colspan="10" class="empty-state">${_usersRows.length ? "No users match the current filter" : "No users found"}</td></tr>`;
+  }
+  const shownEl = document.getElementById("usersShownCount");
+  if (shownEl) shownEl.textContent = `${visible.length} / ${_usersRows.length} users`;
+}
+
+function filterUsers() {
+  const q = document.getElementById("usersSearch")?.value || "";
+  const clearBtn = document.querySelector(".users-search-x");
+  if (clearBtn) clearBtn.classList.toggle("visible", q.length > 0);
+  renderUsersStats();
+  renderUsersTable();
+}
+
+function clearUsersSearch() {
+  const input = document.getElementById("usersSearch");
+  if (input) input.value = "";
+  filterUsers();
+}
+
+function setUsersFilter(filter) {
+  const sel = document.getElementById("usersFilter");
+  if (sel) sel.value = filter;
+  filterUsers();
 }
 
 async function doAddUser() {

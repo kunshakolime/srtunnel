@@ -117,6 +117,21 @@
         <button class="btn" onclick="openModal('addUserModal')">+ Add User</button>
       </div>
     </div>
+    <div id="usersToolbar" class="svc-toolbar">
+      <div class="svc-search-wrap">
+        <input type="text" id="usersSearch" class="svc-search" placeholder="Search users…" oninput="filterUsers()">
+        <button class="svc-search-x users-search-x" onclick="clearUsersSearch()" aria-label="Clear filter">×</button>
+      </div>
+      <select id="usersFilter" onchange="filterUsers()">
+        <option value="">All users</option>
+        <option value="active">Active</option>
+        <option value="disabled">Disabled</option>
+        <option value="expired">Expired</option>
+        <option value="expiring">Expiring soon</option>
+      </select>
+      <span id="usersShownCount" class="muted small mono push-right"></span>
+    </div>
+    <div id="usersStats" class="metric-grid" style="display:none"></div>
     <div class="table-wrap">
       <table>
         <thead><tr>
@@ -140,6 +155,7 @@
     <div id="xrayToolbar" class="svc-toolbar" style="display:none">
       <div class="svc-search-wrap">
         <input type="text" id="xraySearch" class="svc-search" placeholder="Search clients…" oninput="filterXrayClients()">
+        <button class="svc-search-x xray-search-x" onclick="clearXraySearch()" aria-label="Clear filter">×</button>
       </div>
       <select id="xrayFilter" onchange="filterXrayClients()">
         <option value="">All clients</option>
@@ -438,17 +454,39 @@
 </dialog>
 
 <!-- Xray Client -->
-<dialog id="xrayClientModal" class="modal lg">
+<dialog id="xrayClientModal" class="modal xl xr-client-modal">
   <div class="xr-modal-head">
     <div>
       <h2 id="xrayClientModalTitle">Add Xray Client</h2>
-      <p class="xr-modal-sub">Configure access, limits, and inbound attachments for this client.</p>
+      <p class="xr-modal-sub">Create a 3x-ui client and attach it to one or more inbounds.</p>
     </div>
+    <button type="button" class="xr-modal-close" onclick="closeModal('xrayClientModal')" aria-label="Close">✕</button>
   </div>
   <div class="xr-form-grid">
     <div class="xr-field xr-span2">
       <label for="xr_email">Email <span class="xr-req">*</span></label>
       <input id="xr_email" placeholder="username" autocomplete="off">
+    </div>
+    <div class="xr-field xr-span2">
+      <label>Inbounds <span class="xr-req">*</span></label>
+      <div id="xrayInboundsSelect" class="xr-multiselect">
+        <div class="xr-ms-control" role="button" tabindex="0" onclick="toggleXrayInboundMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleXrayInboundMenu(event)}">
+          <div id="xrayInboundTags" class="xr-ms-tags"></div>
+          <span class="xr-ms-arrow">▾</span>
+        </div>
+        <div id="xrayInboundMenu" class="xr-ms-menu" style="display:none">
+          <div class="xr-ms-search">
+            <input id="xrayInboundSearch" type="text" placeholder="Search inbounds…" autocomplete="off" oninput="filterXrayInboundOptions(this.value)">
+          </div>
+          <div class="xr-ms-toolbar">
+            <span id="xrayInboundSelectedCount" class="xr-ms-count"></span>
+            <button type="button" class="xr-ms-link" onclick="selectAllXrayInbounds()">Select all</button>
+            <button type="button" class="xr-ms-link" onclick="clearXrayInbounds()">Clear</button>
+          </div>
+          <div id="xrayInboundsChecks" class="xr-ms-options"></div>
+        </div>
+      </div>
+      <div id="xrayInboundsHint" class="xr-hint"></div>
     </div>
     <div class="xr-field">
       <label for="xr_total">Traffic Limit</label>
@@ -476,11 +514,6 @@
     <div class="xr-field">
       <label for="xr_comment">Comment</label>
       <input id="xr_comment" placeholder="Optional note">
-    </div>
-    <div class="xr-field xr-span2">
-      <label>Inbounds</label>
-      <div id="xrayInboundsChecks" class="xr-inbound-list"></div>
-      <div id="xrayInboundsHint" class="xr-hint"></div>
     </div>
   </div>
   <div class="xr-enable-row">

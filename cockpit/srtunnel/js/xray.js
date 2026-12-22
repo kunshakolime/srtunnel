@@ -3,6 +3,9 @@ let _xrayOnline = new Set();
 let _xrayInbounds = [];
 let _xrayEditingEmail = null;
 let _xrayEditingInbounds = [];
+let _xrayOriginalInbounds = [];
+let _xrayInboundMenuOpen = false;
+let _xrayInboundQuery = "";
 
 function xrayFormatBytes(b) {
   b = Number(b) || 0;
@@ -275,35 +278,191 @@ function renderXrayTable() {
 }
 
 function filterXrayClients() {
+  const q = document.getElementById("xraySearch")?.value || "";
+  const clearBtn = document.querySelector(".xray-search-x");
+  if (clearBtn) clearBtn.classList.toggle("visible", q.length > 0);
   renderXrayStats();
   renderXrayTable();
 }
 
-function renderXrayInbounds(selected) {
-  const wrap = document.getElementById("xrayInboundsChecks");
-  const hint = document.getElementById("xrayInboundsHint");
-  const selectedSet = new Set((selected || []).map(Number));
+function clearXraySearch() {
+  const input = document.getElementById("xraySearch");
+  if (input) input.value = "";
+  filterXrayClients();
+}
+
+function normalizeXrayInboundIds(list) {
+  const out = [];
+  for (const raw of (list || [])) {
+    const id = Number(raw);
+    if (!isNaN(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+function xrayInboundById(id) {
+  return _xrayInbounds.find(ib => Number(ib.id) === Number(id)) || null;
+}
+
+function xrayInboundName(ib, id) {
+  return (ib && (ib.remark || ib.tag)) || ("#" + id);
+}
+
+function xrayInboundMeta(ib, id) {
+  const meta = ib ? [ib.protocol, ib.port].filter(v => v !== null && v !== undefined && v !== "").join(":") : "";
+  return meta || ("#" + id);
+}
+
+function setXrayInboundMenu(open) {
+  _xrayInboundMenuOpen = !!open;
+  const menu = document.getElementById("xrayInboundMenu");
+  const select = document.getElementById("xrayInboundsSelect");
+  if (menu) menu.style.display = _xrayInboundMenuOpen ? "" : "none";
+  if (select) select.classList.toggle("open", _xrayInboundMenuOpen);
+}
+
+function toggleXrayInboundMenu(ev) {
+  if (ev) ev.stopPropagation();
+  if (!_xrayInbounds.length) return;
+  setXrayInboundMenu(!_xrayInboundMenuOpen);
+  if (_xrayInboundMenuOpen) {
+    const search = document.getElementById("xrayInboundSearch");
+    if (search) setTimeout(() => search.focus(), 0);
+  }
+}
+
+function renderXrayInboundTags() {
+  const wrap = document.getElementById("xrayInboundTags");
+  if (!wrap) return;
   if (!_xrayInbounds.length) {
-    wrap.innerHTML = '<span class="muted small">No inbounds available</span>';
-    hint.textContent = "No inbounds found in the 3x-ui panel.";
+    wrap.innerHTML = '<span class="xr-ms-placeholder">No inbounds available</span>';
     return;
   }
-  wrap.innerHTML = _xrayInbounds.map(ib => {
+  if (!_xrayEditingInbounds.length) {
+    wrap.innerHTML = '<span class="xr-ms-placeholder">Select inbounds…</span>';
+    return;
+  }
+  wrap.innerHTML = _xrayEditingInbounds.map(id => {
+    const ib = xrayInboundById(id);
+    const name = xrayInboundName(ib, id);
+    const meta = xrayInboundMeta(ib, id);
+    return `<span class="xr-ms-tag" title="${escHtml(meta)}">${escHtml(name)}<button type="button" class="xr-ms-tag-x" onclick="removeXrayInbound(${Number(id)},event)" aria-label="Remove ${escHtml(name)}">×</button></span>`;
+  }).join("");
+}
+
+function xrayInboundMatchesQuery(ib, q) {
+  if (!q) return true;
+  const id = Number(ib.id);
+  return [
+    xrayInboundName(ib, id),
+    xrayInboundMeta(ib, id),
+    ib.protocol,
+    ib.port,
+    ib.tag,
+  ].join(" ").toLowerCase().includes(q);
+}
+
+function renderXrayInboundOptions() {
+  const wrap = document.getElementById("xrayInboundsChecks");
+  const countEl = document.getElementById("xrayInboundSelectedCount");
+  if (countEl) {
+    const n = _xrayEditingInbounds.length;
+    countEl.textContent = n ? `${n} selected` : "None selected";
+  }
+  if (!wrap) return;
+  if (!_xrayInbounds.length) {
+    wrap.innerHTML = '<div class="xr-ms-empty">No inbounds available</div>';
+    return;
+  }
+  const q = _xrayInboundQuery.trim().toLowerCase();
+  const list = _xrayInbounds.filter(ib => xrayInboundMatchesQuery(ib, q));
+  if (!list.length) {
+    wrap.innerHTML = '<div class="xr-ms-empty">No inbounds match your search</div>';
+    return;
+  }
+  wrap.innerHTML = list.map(ib => {
     const id = Number(ib.id);
-    const checked = selectedSet.has(id);
-    const meta = [ib.protocol, ib.port].filter(v => v !== null && v !== undefined && v !== "").join(":");
+    const checked = _xrayEditingInbounds.includes(id);
+    const name = xrayInboundName(ib, id);
+    const meta = xrayInboundMeta(ib, id);
     const disabledMark = ib.enable === false ? '<span class="xr-inbound-off">disabled</span>' : "";
-    return `<label class="xr-inbound-item${checked ? " checked" : ""}">
-      <input type="checkbox" value="${id}" ${checked ? "checked" : ""} onchange="this.closest('label').classList.toggle('checked',this.checked)">
-      <span class="xr-inbound-main">
-        <span class="xr-inbound-name">${escHtml(ib.remark || ib.tag || ("#" + id))}</span>
-        <span class="xr-inbound-meta">${meta ? escHtml(meta) : `#${id}`}</span>
+    return `<label class="xr-ms-option${checked ? " selected" : ""}">
+      <input type="checkbox" value="${id}" ${checked ? "checked" : ""} onchange="toggleXrayInbound(${id},this.checked)">
+      <span class="xr-ms-option-main">
+        <span class="xr-ms-option-name">${escHtml(name)}</span>
+        <span class="xr-ms-option-meta">${escHtml(meta)}</span>
       </span>
       ${disabledMark}
     </label>`;
   }).join("");
-  hint.textContent = "Select the inbound(s) this client should be attached to.";
 }
+
+function updateXrayInboundHint() {
+  const hint = document.getElementById("xrayInboundsHint");
+  if (!hint) return;
+  if (!_xrayInbounds.length) {
+    hint.textContent = "No inbounds found in the 3x-ui panel.";
+    return;
+  }
+  const n = _xrayEditingInbounds.length;
+  hint.textContent = n
+    ? `${n} inbound${n === 1 ? "" : "s"} selected.`
+    : "Select the inbound(s) this client should be attached to.";
+}
+
+function refreshXrayInboundSelection() {
+  renderXrayInboundTags();
+  renderXrayInboundOptions();
+  updateXrayInboundHint();
+}
+
+function renderXrayInbounds(selected) {
+  if (Array.isArray(selected)) _xrayEditingInbounds = normalizeXrayInboundIds(selected);
+  _xrayInboundQuery = "";
+  const search = document.getElementById("xrayInboundSearch");
+  if (search) search.value = "";
+  setXrayInboundMenu(false);
+  refreshXrayInboundSelection();
+}
+
+function toggleXrayInbound(id, checked) {
+  id = Number(id);
+  if (isNaN(id)) return;
+  const next = _xrayEditingInbounds.filter(x => x !== id);
+  if (checked) next.push(id);
+  _xrayEditingInbounds = normalizeXrayInboundIds(next);
+  refreshXrayInboundSelection();
+}
+
+function removeXrayInbound(id, ev) {
+  if (ev) ev.stopPropagation();
+  toggleXrayInbound(id, false);
+}
+
+function filterXrayInboundOptions(value) {
+  _xrayInboundQuery = String(value == null ? "" : value);
+  renderXrayInboundOptions();
+}
+
+function selectAllXrayInbounds() {
+  const q = _xrayInboundQuery.trim().toLowerCase();
+  const ids = _xrayInbounds
+    .filter(ib => xrayInboundMatchesQuery(ib, q))
+    .map(ib => Number(ib.id));
+  _xrayEditingInbounds = normalizeXrayInboundIds(_xrayEditingInbounds.concat(ids));
+  refreshXrayInboundSelection();
+}
+
+function clearXrayInbounds() {
+  _xrayEditingInbounds = [];
+  refreshXrayInboundSelection();
+}
+
+document.addEventListener("click", e => {
+  if (!_xrayInboundMenuOpen) return;
+  const select = document.getElementById("xrayInboundsSelect");
+  if (select && !select.contains(e.target)) setXrayInboundMenu(false);
+});
 
 function openXrayClientModal(email) {
   const editing = typeof email === "string" && email.length > 0;
@@ -311,7 +470,8 @@ function openXrayClientModal(email) {
     const c = _xrayClients.find(x => x.email === email);
     if (!c) return;
     _xrayEditingEmail = c.email;
-    _xrayEditingInbounds = (c.inboundIds || []).map(Number).filter(n => !isNaN(n));
+    _xrayOriginalInbounds = normalizeXrayInboundIds(c.inboundIds || []);
+    _xrayEditingInbounds = _xrayOriginalInbounds.slice();
     document.getElementById("xrayClientModalTitle").textContent = "Edit Xray Client";
     document.getElementById("xr_email").value = c.email || "";
     const gb = Number(c.totalGB || 0) / 1073741824;
@@ -325,6 +485,7 @@ function openXrayClientModal(email) {
     renderXrayInbounds(_xrayEditingInbounds);
   } else {
     _xrayEditingEmail = null;
+    _xrayOriginalInbounds = [];
     _xrayEditingInbounds = [];
     document.getElementById("xrayClientModalTitle").textContent = "Add Xray Client";
     document.getElementById("xr_email").value = "";
@@ -349,9 +510,7 @@ async function saveXrayClient() {
   if (!email) { toast("Email is required", "err"); return; }
   const gb = parseFloat(document.getElementById("xr_total").value || "0");
   if (isNaN(gb) || gb < 0) { toast("Invalid traffic limit", "err"); return; }
-  const inboundIds = Array.from(document.querySelectorAll("#xrayInboundsChecks input[type=checkbox]:checked"))
-    .map(el => parseInt(el.value, 10))
-    .filter(n => !isNaN(n));
+  const inboundIds = normalizeXrayInboundIds(_xrayEditingInbounds);
   if (!_xrayEditingEmail && !inboundIds.length) { toast("Select at least one inbound", "err"); return; }
 
   const expiryMs = xrayLocalInputToMs(document.getElementById("xr_expiry").value);
@@ -383,7 +542,7 @@ async function saveXrayClient() {
       if (r.loginRequired) { closeModal("xrayClientModal"); showXrayLogin(r.error); return; }
       if (!r.ok) { toast(r.error, "err"); return; }
 
-      const oldSet = new Set(_xrayEditingInbounds);
+      const oldSet = new Set(_xrayOriginalInbounds);
       const newSet = new Set(inboundIds);
       const changed = oldSet.size !== newSet.size || [...oldSet].some(id => !newSet.has(id));
       if (changed) {
