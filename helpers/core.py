@@ -198,15 +198,6 @@ def _valid_password(password) -> bool:
     return bool(password) and not any(c in password for c in ":\r\n")
 
 
-def _is_expired(expiry) -> bool:
-    if not expiry:
-        return False
-    try:
-        return datetime.date.today() >= datetime.date.fromisoformat(expiry[:10])
-    except Exception:
-        return False
-
-
 def _build_user(username, password):
     linux = ssh.user_exists(username)
     expiry = ssh.get_expiry(username) if linux else None
@@ -224,7 +215,7 @@ def _build_user(username, password):
         max_logins=max_logins,
         services=sorted(services),
         shell=shell,
-        status="Expired" if _is_expired(expiry) else "Active",
+        status=ssh.account_status(expiry),
     )
 
 
@@ -383,7 +374,10 @@ def modify_expiry(username, days, extend=False):
         return False, None
     if extend:
         cur = ssh.get_expiry(username)
-        base = datetime.date.fromisoformat(cur) if cur else datetime.date.today()
+        if cur and cur[:10] != ssh.DISABLED_EXPIRY:
+            base = datetime.date.fromisoformat(cur)
+        else:
+            base = datetime.date.today()
     else:
         base = datetime.date.today()
     new_exp = (base + datetime.timedelta(days=days)).isoformat()
@@ -394,7 +388,7 @@ def modify_expiry(username, days, extend=False):
 
 @_auto_sync
 def set_active(username, active):
-    expires = None if active else (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    expires = None if active else ssh.DISABLED_EXPIRY
     return set_expiry(username, expires)
 
 

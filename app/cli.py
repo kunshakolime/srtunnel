@@ -300,7 +300,7 @@ def cmd_user_list(args) -> int:
         for u in items:
             lines.append(
                 f"{u['username']:<20}{u.get('status') or '-':<10}"
-                f"{u.get('expires') or '-':<12}"
+                f"{'-' if u.get('status') == 'Disabled' else (u.get('expires') or '-'):<12}"
                 f"{','.join(u.get('services') or []) or '-':<16}"
                 f"{u.get('connections', 0):<6}"
             )
@@ -834,8 +834,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_user_maxlogins)
 
     for name, help_text, fn in (
-        ("activate", "clear expiry / activate user", cmd_user_activate),
-        ("deactivate", "expire user immediately", cmd_user_deactivate),
+        ("activate", "enable user / clear expiry", cmd_user_activate),
+        ("deactivate", "disable user (set expiry sentinel)", cmd_user_deactivate),
     ):
         p = usub.add_parser(name, help=help_text)
         p.add_argument("username")

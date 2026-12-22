@@ -284,19 +284,24 @@ async function loadUsers() {
       const max = u.max_logins;
       const connDisplay = max ? `${conns}/${max}` : conns;
 
+      const isActive = u.status === "Active";
+      const expiry = u.status === "Disabled" ? "—" : (u.expires ? escHtml(u.expires.substring(0, 10)) : "Never");
       rows.push(`
         <tr class="row-link" onclick="openUserPanel('${escHtml(u.username)}')">
           <td><strong class="mono">${escHtml(u.username)}</strong></td>
           <td><code>${escHtml(u.password)}</code></td>
-          <td><span class="badge ${u.status === "Active" ? "badge-active" : "badge-inactive"}">${escHtml(u.status)}</span></td>
-          <td class="mono small">${u.expires ? escHtml(u.expires.substring(0, 10)) : "Never"}</td>
+          <td><span class="badge ${isActive ? "badge-active" : "badge-inactive"}">${escHtml(u.status)}</span></td>
+          <td class="mono small">${expiry}</td>
           <td class="small">${u.services && u.services.length ? escHtml(u.services.join(", ")) : "—"}</td>
           <td class="mono small">${escHtml(u.shell || "—")}</td>
           <td><span class="conn-badge"><span class="conn-dot"></span>${connDisplay}</span></td>
           <td class="small">${formatBytes(u.download || 0)}</td>
           <td class="small">${formatBytes(u.upload || 0)}</td>
           <td onclick="event.stopPropagation()">
-            <button class="btn-danger btn-icon" data-username="${escHtml(u.username)}" onclick="deleteUser(this.dataset.username)">Delete</button>
+            <div class="cell-actions">
+              <button class="${isActive ? "btn-sm" : "btn-green"} btn-icon" data-user="${escHtml(u.username)}" data-active="${isActive}" onclick="doToggleActive(this.dataset.user, this.dataset.active === 'true')">${isActive ? "Disable" : "Enable"}</button>
+              <button class="btn-danger btn-icon" data-username="${escHtml(u.username)}" onclick="deleteUser(this.dataset.username)">Delete</button>
+            </div>
           </td>
         </tr>
       `);
@@ -326,7 +331,7 @@ async function loadUsers() {
       const statusBadge = s.status
         ? `<span class="badge ${s.status === "Active" ? "badge-active" : "badge-inactive"}">${escHtml(s.status)}</span>`
         : "—";
-      const expiryText = s.expires ? escHtml(s.expires.substring(0, 10)) : (s.status ? "Never" : "—");
+      const expiryText = s.status === "Disabled" ? "—" : (s.expires ? escHtml(s.expires.substring(0, 10)) : (s.status ? "Never" : "—"));
       rows.push(`
         <tr class="row-dimmed" title="Not in users file (Linux account)">
           <td><strong class="mono">${escHtml(s.username)}</strong></td>
@@ -425,7 +430,7 @@ async function openUserPanel(username) {
   `;
   document.getElementById("panel_info").innerHTML = `
     <div class="info-item"><div class="lbl">Password</div><div class="val">${escHtml(u.password)}</div></div>
-    <div class="info-item"><div class="lbl">Expiry</div><div class="val">${u.expires ? escHtml(u.expires.substring(0, 10)) : "Never"}</div></div>
+    <div class="info-item"><div class="lbl">Expiry</div><div class="val">${u.status === "Disabled" ? "—" : (u.expires ? escHtml(u.expires.substring(0, 10)) : "Never")}</div></div>
     <div class="info-item"><div class="lbl">Max Logins</div><div class="val">${u.max_logins || "∞"}</div></div>
     <div class="info-item"><div class="lbl">Services</div><div class="val">${u.services && u.services.length ? escHtml(u.services.join(", ")) : "—"}</div></div>
     <div class="info-item"><div class="lbl">Shell</div><div class="val">${escHtml(u.shell || "—")}</div></div>
@@ -437,8 +442,8 @@ async function openUserPanel(username) {
     <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openExpiryModal(this.dataset.user)">Expiry</button>
     <button class="btn-sm" data-user="${escHtml(u.username)}" data-max="${u.max_logins || 0}" onclick="openMaxlogModal(this.dataset.user, parseInt(this.dataset.max))">Max Logins</button>
     <button class="btn-sm" data-user="${escHtml(u.username)}" onclick="openServicesModal(this.dataset.user)">Services</button>
-    <button class="${isActive ? "btn-danger" : "btn-green"}" data-user="${escHtml(u.username)}" data-active="${isActive}" onclick="doToggleActive(this.dataset.user, this.dataset.active === 'true')">
-      ${isActive ? "Deactivate" : "Activate"}
+    <button class="${isActive ? "btn-sm" : "btn-green"}" data-user="${escHtml(u.username)}" data-active="${isActive}" onclick="doToggleActive(this.dataset.user, this.dataset.active === 'true')">
+      ${isActive ? "Disable" : "Enable"}
     </button>
     <button class="btn-danger" data-user="${escHtml(u.username)}" onclick="deleteUser(this.dataset.user);closePanel()">Delete</button>
   `;
@@ -546,8 +551,8 @@ async function doToggleActive(username, isActive) {
   const ep = isActive ? "deactivate" : "activate";
   try {
     await srtRun(["user", ep, username]);
-    toast(`${username} ${isActive ? "deactivated" : "activated"}`);
-    openUserPanel(username);
+    toast(`${username} ${isActive ? "disabled" : "enabled"}`);
+    if (currentPanelUser === username) await openUserPanel(username);
     loadUsers();
   } catch (e) {
     toast(e.message || "Error", "err");

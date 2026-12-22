@@ -11,6 +11,11 @@ logger = logging.getLogger(__name__)
 
 LIMITS_CONF = "/etc/security/limits.conf"
 
+# Shadow day 1 (1970-01-02). Used as a sentinel so disabled accounts are
+# distinguishable from accounts that naturally expired. Day 0 is avoided
+# because /etc/shadow treats it ambiguously (never expires vs. expired 1970-01-01).
+DISABLED_EXPIRY = "1970-01-02"
+
 
 def user_exists(username):
     return subprocess.run(['id', username], capture_output=True).returncode == 0
@@ -102,18 +107,25 @@ def get_shell(username):
         return None
 
 
+def account_status(expiry):
+    """Return Active, Expired or Disabled from a shadow expiry date."""
+    if not expiry:
+        return "Active"
+    if expiry[:10] == DISABLED_EXPIRY:
+        return "Disabled"
+    try:
+        expired = datetime.date.today() >= datetime.date.fromisoformat(expiry[:10])
+    except ValueError:
+        expired = False
+    return "Expired" if expired else "Active"
+
+
 def get_account_info(username):
     """Return (status, expires) for a Linux account, or (None, None) if it does not exist."""
     if not user_exists(username):
         return None, None
     expiry = get_expiry(username)
-    if not expiry:
-        return "Active", None
-    try:
-        expired = datetime.date.today() >= datetime.date.fromisoformat(expiry[:10])
-    except ValueError:
-        expired = False
-    return ("Expired" if expired else "Active"), expiry
+    return account_status(expiry), expiry
 
 
 def set_expiry(username, expires_at):
@@ -122,7 +134,9 @@ def set_expiry(username, expires_at):
         if not expires_at:
             val = "-1"
         elif isinstance(expires_at, str):
-            val = expires_at[:10]
+            val = "1" if expires_at[:10] == DISABLED_EXPIRY else expires_at[:10]
+        elif expires_at.isoformat() == DISABLED_EXPIRY:
+            val = "1"
         else:
             val = expires_at.strftime("%Y-%m-%d")
         r = subprocess.run(['chage', '-E', val, username],

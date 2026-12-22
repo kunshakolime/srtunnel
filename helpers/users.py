@@ -123,8 +123,11 @@ def set_maxlogins(username: str, max_logins: int | None = None) -> dict:
 
 
 def set_active(username: str, active: bool) -> dict:
-    core.set_active(username, active)
-    return {"username": username, "status": "Active" if active else "Inactive"}
+    if not core.set_active(username, active):
+        if not core.get_user(username):
+            raise UserNotFound()
+        raise UserError("Failed to update user status")
+    return {"username": username, "status": "Active" if active else "Disabled"}
 
 
 def set_services(username: str, services: list[str]) -> dict:
