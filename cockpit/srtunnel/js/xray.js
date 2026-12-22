@@ -512,26 +512,20 @@ function xrayLinkWriteStore(name, store) {
   }
 }
 
-function xrayLinkSelectionKey() {
-  return (_xrayLinkCtx && _xrayLinkCtx.email) || "";
-}
-
 function xrayLinkReadSelection() {
   const store = xrayLinkReadStore(_xrayLinkSelectionStoreName);
-  const email = xrayLinkSelectionKey();
-  const saved = email ? store[email] : null;
-  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  return {
+    template: typeof store.template === "string" ? store.template : "",
+    ssl: !!store.ssl,
+  };
 }
 
 function xrayLinkSaveSelection() {
-  const email = xrayLinkSelectionKey();
-  if (!email) return;
-  const store = xrayLinkReadStore(_xrayLinkSelectionStoreName);
-  store[email] = {
-    template: (_xrayLinkTemplate && _xrayLinkTemplate.id) || "",
+  if (!_xrayLinkTemplate) return;
+  xrayLinkWriteStore(_xrayLinkSelectionStoreName, {
+    template: _xrayLinkTemplate.id,
     ssl: !!_xrayLinkSsl,
-  };
-  xrayLinkWriteStore(_xrayLinkSelectionStoreName, store);
+  });
 }
 
 function xrayLinkNormalizeTemplates(raw) {
@@ -590,7 +584,7 @@ function xrayLinkFieldKeys(tpl, ssl) {
 }
 
 function xrayLinkStoreKey(tpl, ssl) {
-  const email = xrayLinkSelectionKey();
+  const email = (_xrayLinkCtx && _xrayLinkCtx.email) || "";
   return `${email}|${(tpl && tpl.id) || ""}|${ssl ? "ssl" : "direct"}`;
 }
 
