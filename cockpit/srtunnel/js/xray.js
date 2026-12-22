@@ -584,8 +584,7 @@ function xrayLinkFieldKeys(tpl, ssl) {
 }
 
 function xrayLinkStoreKey(tpl, ssl) {
-  const email = (_xrayLinkCtx && _xrayLinkCtx.email) || "";
-  return `${email}|${(tpl && tpl.id) || ""}|${ssl ? "ssl" : "direct"}`;
+  return `${(tpl && tpl.id) || ""}|${ssl ? "ssl" : "direct"}`;
 }
 
 function xrayLinkLoadStored(tpl, ssl) {
