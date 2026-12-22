@@ -15,50 +15,71 @@ async function loadDashboard() {
 
 // ── Ports in use ─────────────────────────────────────────────────────────────
 
+let _portRows = [];
+let _portError = "";
+
+function isLoopbackAddress(addr) {
+  const a = String(addr || "").toLowerCase();
+  return a === "::1" || a === "0:0:0:0:0:0:0:1" || a.startsWith("127.") || a.startsWith("::ffff:127.");
+}
+
 async function loadPorts() {
-  const el = document.getElementById("portsBody");
-  if (!el) return;
   try {
     const rows = await srtRun(["ports"]);
-    const groups = new Map();
-    for (const r of (rows || [])) {
-      const key = (r.pid != null ? r.pid : "?") + "|" + (r.process || "kernel");
-      let g = groups.get(key);
-      if (!g) {
-        g = { pid: r.pid, process: r.process || "kernel", addrs: new Set(), ports: [] };
-        groups.set(key, g);
-      }
-      g.addrs.add(r.address);
-      g.ports.push({ port: r.port, proto: r.proto });
-    }
-    const WILDCARD = new Set(["0.0.0.0", "::", ""]);
-    const list = [...groups.values()].map(g => {
-      const seen = new Set();
-      const ports = g.ports
-        .filter(x => { const k = x.proto + x.port; if (seen.has(k)) return false; seen.add(k); return true; })
-        .sort((a, b) => (a.proto === b.proto ? a.port - b.port : (a.proto === "tcp" ? -1 : 1)));
-      return {
-        pid: g.pid,
-        process: g.process,
-        specific: [...g.addrs].filter(a => !WILDCARD.has(a)),
-        ports,
-      };
-    }).sort((a, b) => (a.ports[0] ? a.ports[0].port : Infinity) - (b.ports[0] ? b.ports[0].port : Infinity));
-
-    el.innerHTML = list.map(g => `
-      <div class="port-item">
-        <div class="port-line">
-          <span class="port-name">${escHtml(g.process)}</span>
-          <span class="port-meta">${g.pid != null ? g.pid : "—"}${g.specific.length ? " · " + g.specific.map(escHtml).join(" · ") : ""}</span>
-        </div>
-        <div class="port-chips">
-          ${g.ports.map(x => `<span class="port-chip${x.proto === "udp" ? " udp" : ""}">${x.port}</span>`).join("")}
-        </div>
-      </div>`).join("") || '<div class="port-empty">No listeners</div>';
-    filterPorts();
+    _portRows = Array.isArray(rows) ? rows : [];
+    _portError = "";
   } catch (e) {
-    el.innerHTML = `<div class="port-empty error">${escHtml(e.message || "Failed to load ports")}</div>`;
+    _portError = e.message || "Failed to load ports";
   }
+  renderPorts();
+}
+
+function renderPorts() {
+  const el = document.getElementById("portsBody");
+  if (!el) return;
+  if (_portError) {
+    el.innerHTML = `<div class="port-empty error">${escHtml(_portError)}</div>`;
+    return;
+  }
+  const showLocal = document.getElementById("portShowLocal")?.checked;
+  const rows = _portRows.filter(r => showLocal || !isLoopbackAddress(r.address));
+  const groups = new Map();
+  for (const r of rows) {
+    const key = (r.pid != null ? r.pid : "?") + "|" + (r.process || "kernel");
+    let g = groups.get(key);
+    if (!g) {
+      g = { pid: r.pid, process: r.process || "kernel", addrs: new Set(), ports: [] };
+      groups.set(key, g);
+    }
+    g.addrs.add(r.address);
+    g.ports.push({ port: r.port, proto: r.proto });
+  }
+  const WILDCARD = new Set(["0.0.0.0", "::", ""]);
+  const list = [...groups.values()].map(g => {
+    const seen = new Set();
+    const ports = g.ports
+      .filter(x => { const k = x.proto + x.port; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => (a.proto === b.proto ? a.port - b.port : (a.proto === "tcp" ? -1 : 1)));
+    return {
+      pid: g.pid,
+      process: g.process,
+      specific: [...g.addrs].filter(a => !WILDCARD.has(a)),
+      ports,
+    };
+  }).sort((a, b) => (a.ports[0] ? a.ports[0].port : Infinity) - (b.ports[0] ? b.ports[0].port : Infinity));
+
+  const emptyText = _portRows.length && !showLocal ? "No listeners outside localhost" : "No listeners";
+  el.innerHTML = list.map(g => `
+    <div class="port-item">
+      <div class="port-line">
+        <span class="port-name">${escHtml(g.process)}</span>
+        <span class="port-meta">${g.pid != null ? g.pid : "—"}${g.specific.length ? " · " + g.specific.map(escHtml).join(" · ") : ""}</span>
+      </div>
+      <div class="port-chips">
+        ${g.ports.map(x => `<span class="port-chip ${x.proto === "udp" ? "udp" : "tcp"}">${x.port}</span>`).join("")}
+      </div>
+    </div>`).join("") || `<div class="port-empty">${emptyText}</div>`;
+  filterPorts();
 }
 
 function filterPorts() {
@@ -93,7 +114,8 @@ async function loadKernelTuning() {
       } else {
         chipsEl.innerHTML = rules.map(rule => {
           const pfx = rule.interface && rule.interface !== "auto" ? `[${escHtml(rule.interface)}] ` : "";
-          return `<span class="port-chip udp">${pfx}${escHtml(rule.dport)} → :${escHtml(rule.redirect)}</span>`;
+          const proto = rule.proto === "tcp" ? "tcp" : "udp";
+          return `<span class="port-chip ${proto}">${pfx}${escHtml(rule.dport)} → :${escHtml(rule.redirect)}</span>`;
         }).join("");
       }
     }

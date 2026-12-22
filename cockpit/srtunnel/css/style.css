@@ -95,8 +95,14 @@ select option{background:var(--surface);color:var(--text1)}
 .dash-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:16px;align-items:start}
 .dash-side{display:grid;gap:16px}
 .dash-side .card{margin-bottom:0}
-.port-hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.port-hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .port-hdr h3{margin-bottom:0}
+.port-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.port-legend{display:inline-flex;align-items:center;gap:4px}
+.port-legend .port-chip{font-size:9px;font-weight:600;letter-spacing:.4px;padding:0 6px;text-transform:uppercase}
+.port-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.port-local-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text2);white-space:nowrap;cursor:pointer}
+.port-local-toggle input{width:auto;padding:0;accent-color:var(--brand);box-shadow:none}
 .dash-spin-icon{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text3);cursor:pointer;user-select:none}
 .dash-spin-icon:hover{color:var(--text1)}
 .dash-spin-icon.spinning .spin-char{display:inline-block;animation:spin .7s linear infinite}
@@ -113,6 +119,7 @@ select option{background:var(--surface);color:var(--text1)}
 .port-meta{font-family:var(--font-mono);font-size:11px;color:var(--text3);white-space:nowrap}
 .port-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .port-chip{font-family:var(--font-mono);font-size:11px;padding:1px 8px;border-radius:var(--pill);background:var(--green-bg);color:var(--green);white-space:nowrap}
+.port-chip.tcp{background:var(--green-bg);color:var(--green)}
 .port-chip.udp{background:var(--blue-bg);color:var(--blue)}
 .port-chip.sm{font-size:10px}
 .port-chip.none{background:var(--surface-2);color:var(--text3)}

@@ -56,10 +56,21 @@
     <div class="dash-grid">
       <section class="card">
         <div class="port-hdr">
-          <h3>Ports in use</h3>
-          <div class="svc-search-wrap">
-            <input type="text" id="portSearch" class="svc-search" placeholder="Filter ports…" oninput="filterPorts()">
-            <button class="svc-search-x port-search-x" onclick="document.getElementById('portSearch').value='';filterPorts()" aria-label="Clear filter">×</button>
+          <div class="port-title">
+            <h3>Ports in use</h3>
+            <span class="port-legend" title="Protocol color key">
+              <span class="port-chip tcp">TCP</span>
+              <span class="port-chip udp">UDP</span>
+            </span>
+          </div>
+          <div class="port-controls">
+            <label class="port-local-toggle" title="Include ports bound only to localhost (127.0.0.1 / ::1)">
+              <input type="checkbox" id="portShowLocal" onchange="renderPorts()"> Show localhost
+            </label>
+            <div class="svc-search-wrap">
+              <input type="text" id="portSearch" class="svc-search" placeholder="Filter ports…" oninput="filterPorts()">
+              <button class="svc-search-x port-search-x" onclick="document.getElementById('portSearch').value='';filterPorts()" aria-label="Clear filter">×</button>
+            </div>
           </div>
         </div>
         <div class="port-list" id="portsBody"></div>
