@@ -318,11 +318,21 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(400px,100vw);he
 .link-template-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .link-template-group{display:flex;flex-direction:column;gap:6px}
 .link-template-group-label{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}
-.link-template-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.link-template-buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .link-ssl-control{display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.link-template-item{display:inline-flex;align-items:center;gap:2px}
 .link-template-btn{padding:5px 12px;border:1px solid var(--border2);border-radius:var(--pill);background:var(--surface);color:var(--text1);font-size:12px;font-weight:500;line-height:1.4;transition:background .15s,border-color .15s,color .15s}
 .link-template-btn:hover{border-color:var(--brand);background:var(--brand-bg)}
 .link-template-btn.active{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.link-template-edit{padding:2px 4px;border:0;border-radius:50%;background:none;color:var(--text3);font-size:12px;line-height:1}
+.link-template-edit:hover{color:var(--brand);background:var(--brand-bg)}
+.link-template-add{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px dashed var(--border2);border-radius:50%;background:var(--surface);color:var(--brand);font-size:18px;font-weight:500;line-height:1;transition:background .15s,border-color .15s}
+.link-template-add:hover{border-color:var(--brand);border-style:solid;background:var(--brand-bg)}
+.link-template-uri{min-height:74px}
+.link-template-footer{justify-content:space-between}
+.link-template-footer-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+.link-template-footer .btn-danger{padding:6px 14px;font-size:12px}
+.xr-field select,.xr-field textarea{width:100%}
 .link-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .link-field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .link-field label{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}

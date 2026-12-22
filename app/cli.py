@@ -590,6 +590,26 @@ def cmd_xray_templates(args) -> int:
     return 0
 
 
+def cmd_xray_template_save(args) -> int:
+    from helpers import links
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid template JSON: {e}")
+    if not isinstance(payload, dict):
+        raise ValueError("Template must be a JSON object")
+    _emit(args, links.save_template(payload, "xray"))
+    return 0
+
+
+def cmd_xray_template_delete(args) -> int:
+    from helpers import links
+    templates = links.delete_template(args.id, "xray")
+    _emit(args, {"deleted": args.id, "templates": templates})
+    return 0
+
+
 # ── tuning commands ───────────────────────────────────────────────────────────
 
 def cmd_tuning_get(args) -> int:
@@ -900,6 +920,15 @@ def main(argv: list[str] | None = None) -> int:
     p = xsub.add_parser("templates", help="show share-link URI templates")
     _add_json(p)
     p.set_defaults(func=cmd_xray_templates)
+
+    p = xsub.add_parser("template-save", help="add or update a custom share-link template (JSON on stdin)")
+    _add_json(p)
+    p.set_defaults(func=cmd_xray_template_save)
+
+    p = xsub.add_parser("template-delete", help="delete a custom share-link template")
+    p.add_argument("id")
+    _add_json(p)
+    p.set_defaults(func=cmd_xray_template_delete)
 
     # ── service ──────────────────────────────────────────────────────────────
     service = sub.add_parser("service", help="manage srtunnel systemd units")

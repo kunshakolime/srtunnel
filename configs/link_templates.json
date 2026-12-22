@@ -13,18 +13,6 @@
       }
     },
     {
-      "id": "vless-xhttp",
-      "name": "VLESS XHTTP",
-      "group": "direct",
-      "template": "vless://{{uuid}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=none&encryption=none&host={{host}}&type=xhttp#{{tag}}",
-      "defaults": {
-        "host": "{{domain}}",
-        "port": "80",
-        "path": "/srvl/",
-        "tag": "{{email}}"
-      }
-    },
-    {
       "id": "trojan-ws",
       "name": "Trojan WS",
       "group": "direct",
@@ -33,6 +21,18 @@
         "host": "{{domain}}",
         "port": "80",
         "path": "/srtrws",
+        "tag": "{{email}}"
+      }
+    },
+    {
+      "id": "vless-xhttp",
+      "name": "VLESS XHTTP",
+      "group": "direct",
+      "template": "vless://{{uuid}}@{{host}}:{{port}}?mode=auto&path={{path}}&security=none&encryption=none&host={{host}}&type=xhttp#{{tag}}",
+      "defaults": {
+        "host": "{{domain}}",
+        "port": "80",
+        "path": "/srvl/",
         "tag": "{{email}}"
       }
     },

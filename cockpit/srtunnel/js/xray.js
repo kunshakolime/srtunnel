@@ -456,8 +456,10 @@ let _xrayLinkTemplates = [];
 let _xrayLinkTemplate = null;
 let _xrayLinkValues = {};
 let _xrayLinkSsl = false;
+let _xrayLinkEditingId = null;
 
 const _xrayLinkStoreName = "srtunnel.linkFields.v1";
+const _xrayLinkSelectionStoreName = "srtunnel.linkSelected.v1";
 
 const _xrayLinkFieldLabels = {
   host: "Host",
@@ -491,15 +493,77 @@ function xrayLinkResolveDefault(value, ctx) {
   });
 }
 
+function xrayLinkReadStore(name) {
+  try {
+    const raw = localStorage.getItem(name);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function xrayLinkWriteStore(name, store) {
+  try {
+    localStorage.setItem(name, JSON.stringify(store));
+  } catch (_) {
+    // Browser storage is optional; links still work without it.
+  }
+}
+
+function xrayLinkSelectionKey() {
+  return (_xrayLinkCtx && _xrayLinkCtx.email) || "";
+}
+
+function xrayLinkReadSelection() {
+  const store = xrayLinkReadStore(_xrayLinkSelectionStoreName);
+  const email = xrayLinkSelectionKey();
+  const saved = email ? store[email] : null;
+  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+}
+
+function xrayLinkSaveSelection() {
+  const email = xrayLinkSelectionKey();
+  if (!email) return;
+  const store = xrayLinkReadStore(_xrayLinkSelectionStoreName);
+  store[email] = {
+    template: (_xrayLinkTemplate && _xrayLinkTemplate.id) || "",
+    ssl: !!_xrayLinkSsl,
+  };
+  xrayLinkWriteStore(_xrayLinkSelectionStoreName, store);
+}
+
+function xrayLinkNormalizeTemplates(raw) {
+  const items = Array.isArray(raw) ? raw.filter(t => t && t.id && t.template) : [];
+  const base = items.filter(t => (t.group || "direct") !== "ssl");
+  return base.length ? base : items;
+}
+
+function xrayLinkFindTemplate(id) {
+  return _xrayLinkTemplates.find(t => t.id === id) || null;
+}
+
+function xrayLinkSupportsSsl(tpl) {
+  return /(?:^|[?&])security=none(?=&|#|$)/.test(String((tpl && tpl.template) || ""));
+}
+
+function xrayLinkEffectiveSsl(tpl) {
+  if (_xrayLinkSsl && xrayLinkSupportsSsl(tpl)) return true;
+  return /(?:^|[?&])security=tls(?=&|#|$)/.test(String((tpl && tpl.template) || ""));
+}
+
 function xrayLinkRawDefaults(tpl, ssl) {
   const defaults = tpl && tpl.defaults && typeof tpl.defaults === "object" ? tpl.defaults : {};
   const raw = {};
   for (const key of Object.keys(defaults)) raw[key] = defaults[key];
-  if (ssl) {
-    raw.sni = raw.sni || "{{domain}}";
-    raw.port = "443";
-  } else {
-    delete raw.sni;
+  if (xrayLinkSupportsSsl(tpl)) {
+    if (ssl) {
+      raw.sni = raw.sni || "{{domain}}";
+      raw.port = "443";
+    } else {
+      delete raw.sni;
+    }
   }
   return raw;
 }
@@ -525,48 +589,29 @@ function xrayLinkFieldKeys(tpl, ssl) {
   });
 }
 
-function xrayLinkReadStore() {
-  try {
-    const raw = localStorage.getItem(_xrayLinkStoreName);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch (_) {
-    return {};
-  }
-}
-
-function xrayLinkWriteStore(store) {
-  try {
-    localStorage.setItem(_xrayLinkStoreName, JSON.stringify(store));
-  } catch (_) {
-    // Browser storage is optional; links still work without it.
-  }
-}
-
 function xrayLinkStoreKey(tpl, ssl) {
-  const email = (_xrayLinkCtx && _xrayLinkCtx.email) || "";
+  const email = xrayLinkSelectionKey();
   return `${email}|${(tpl && tpl.id) || ""}|${ssl ? "ssl" : "direct"}`;
 }
 
 function xrayLinkLoadStored(tpl, ssl) {
-  const store = xrayLinkReadStore();
+  const store = xrayLinkReadStore(_xrayLinkStoreName);
   const saved = store[xrayLinkStoreKey(tpl, ssl)];
   return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : null;
 }
 
 function xrayLinkSaveValues() {
   if (!_xrayLinkTemplate) return;
-  const store = xrayLinkReadStore();
+  const store = xrayLinkReadStore(_xrayLinkStoreName);
   store[xrayLinkStoreKey(_xrayLinkTemplate, _xrayLinkSsl)] = Object.assign({}, _xrayLinkValues);
-  xrayLinkWriteStore(store);
+  xrayLinkWriteStore(_xrayLinkStoreName, store);
 }
 
 function xrayLinkClearStored() {
   if (!_xrayLinkTemplate) return;
-  const store = xrayLinkReadStore();
+  const store = xrayLinkReadStore(_xrayLinkStoreName);
   delete store[xrayLinkStoreKey(_xrayLinkTemplate, _xrayLinkSsl)];
-  xrayLinkWriteStore(store);
+  xrayLinkWriteStore(_xrayLinkStoreName, store);
 }
 
 function xrayLinkValuesModified(tpl, ssl) {
@@ -608,9 +653,11 @@ function xrayLinkPersistIfModified() {
 
 function xrayLinkTemplateString(tpl) {
   const raw = String((tpl && tpl.template) || "");
-  if (!_xrayLinkSsl) return raw;
-  if (tpl && tpl.ssl_template) return String(tpl.ssl_template);
-  return raw.replace(/([?&])security=none(?=&|#|$)/, "$1security=tls&sni={{sni}}");
+  if (_xrayLinkSsl && xrayLinkSupportsSsl(tpl)) {
+    if (tpl && tpl.ssl_template) return String(tpl.ssl_template);
+    return raw.replace(/([?&])security=none(?=&|#|$)/, "$1security=tls&sni={{sni}}");
+  }
+  return raw;
 }
 
 function xrayLinkVars() {
@@ -648,9 +695,12 @@ function xrayLinkRender() {
 }
 
 function selectLinkTemplate(id) {
-  const tpl = _xrayLinkTemplates.find(t => t.id === id);
+  const tpl = xrayLinkFindTemplate(id);
   if (!tpl) return;
-  if (_xrayLinkTemplate && _xrayLinkTemplate.id === id) return;
+  if (_xrayLinkTemplate && _xrayLinkTemplate.id === id) {
+    xrayLinkSaveSelection();
+    return;
+  }
   const current = Object.assign({}, _xrayLinkValues);
   const carry = {};
   if (Object.prototype.hasOwnProperty.call(current, "host")) carry.host = current.host;
@@ -659,12 +709,14 @@ function selectLinkTemplate(id) {
   _xrayLinkTemplate = tpl;
   xrayLinkInitValues(tpl, _xrayLinkSsl, carry);
   xrayLinkPersistIfModified();
+  xrayLinkSaveSelection();
   renderXrayLinkBuilder();
 }
 
 function toggleLinkSsl(checked) {
   const next = !!checked;
-  if (next === _xrayLinkSsl || !_xrayLinkTemplate) return;
+  if (!_xrayLinkTemplate || !xrayLinkSupportsSsl(_xrayLinkTemplate)) return;
+  if (next === _xrayLinkSsl) return;
   const oldSsl = _xrayLinkSsl;
   const current = Object.assign({}, _xrayLinkValues);
   const carry = {};
@@ -680,6 +732,7 @@ function toggleLinkSsl(checked) {
   _xrayLinkSsl = next;
   xrayLinkInitValues(_xrayLinkTemplate, next, carry);
   xrayLinkPersistIfModified();
+  xrayLinkSaveSelection();
   renderXrayLinkBuilder();
 }
 
@@ -688,11 +741,19 @@ function renderXrayLinkBuilder() {
   const tpl = _xrayLinkTemplate;
   if (!body || !tpl) return;
 
-  const isSsl = _xrayLinkSsl;
+  const supportsSsl = xrayLinkSupportsSsl(tpl);
+  const isSsl = xrayLinkEffectiveSsl(tpl);
   const buttons = _xrayLinkTemplates.map(t => {
     const active = t.id === tpl.id;
-    return `<button type="button" class="link-template-btn${active ? " active" : ""}" data-id="${escHtml(t.id)}" aria-pressed="${active}" onclick="selectLinkTemplate(this.dataset.id)">${escHtml(t.name || t.id)}</button>`;
+    const editBtn = t.custom
+      ? `<button type="button" class="link-template-edit" data-id="${escHtml(t.id)}" title="Edit template" aria-label="Edit ${escHtml(t.name || t.id)}" onclick="openLinkTemplateEditor(this.dataset.id)">✎</button>`
+      : "";
+    return `<span class="link-template-item">
+      <button type="button" class="link-template-btn${active ? " active" : ""}" data-id="${escHtml(t.id)}" aria-pressed="${active}" onclick="selectLinkTemplate(this.dataset.id)">${escHtml(t.name || t.id)}</button>
+      ${editBtn}
+    </span>`;
   }).join("");
+  const addBtn = `<button type="button" class="link-template-add" title="Add template" aria-label="Add template" onclick="openLinkTemplateEditor()">+</button>`;
 
   const fieldKeys = xrayLinkFieldKeys(tpl, isSsl);
   const fieldsHtml = fieldKeys.map(key => {
@@ -704,17 +765,21 @@ function renderXrayLinkBuilder() {
     </div>`;
   }).join("");
 
+  const sslControl = supportsSsl
+    ? `<label class="link-ssl-control">
+        <span class="link-template-group-label">SSL / TLS</span>
+        <span class="toggle"><input type="checkbox" id="linkSslToggle"${_xrayLinkSsl ? " checked" : ""} onchange="toggleLinkSsl(this.checked)"><span class="toggle-slider"></span></span>
+      </label>`
+    : "";
+
   body.innerHTML = `
     <div class="link-builder">
       <div class="link-template-top">
         <div class="link-template-group">
           <div class="link-template-group-label">Template</div>
-          <div class="link-template-buttons">${buttons}</div>
+          <div class="link-template-buttons">${buttons}${addBtn}</div>
         </div>
-        <label class="link-ssl-control">
-          <span class="link-template-group-label">SSL / TLS</span>
-          <span class="toggle"><input type="checkbox" id="linkSslToggle"${isSsl ? " checked" : ""} onchange="toggleLinkSsl(this.checked)"><span class="toggle-slider"></span></span>
-        </label>
+        ${sslControl}
       </div>
       <div class="link-fields">${fieldsHtml || '<div class="muted small">No editable fields.</div>'}</div>
       <div class="link-preview-wrap">
@@ -784,6 +849,176 @@ function copyLinkPreview() {
   }
 }
 
+function xrayLinkApplyTemplateForm(tpl, name) {
+  const defaults = tpl && tpl.defaults && typeof tpl.defaults === "object" ? tpl.defaults : {};
+  document.getElementById("linkTplName").value = name == null ? "" : String(name);
+  document.getElementById("linkTplUri").value = tpl && tpl.template ? String(tpl.template) : "";
+  document.getElementById("linkTplHost").value = defaults.host == null ? "" : String(defaults.host);
+  document.getElementById("linkTplSni").value = defaults.sni == null ? "" : String(defaults.sni);
+  document.getElementById("linkTplPort").value = defaults.port == null ? "" : String(defaults.port);
+  document.getElementById("linkTplPath").value = defaults.path == null ? "" : String(defaults.path);
+  document.getElementById("linkTplTag").value = defaults.tag == null ? "" : String(defaults.tag);
+}
+
+function openLinkTemplateEditor(id) {
+  const editing = id ? xrayLinkFindTemplate(id) : null;
+  if (id && (!editing || !editing.custom)) return;
+  _xrayLinkEditingId = editing ? editing.id : null;
+  const isEditing = !!editing;
+  document.getElementById("xrayTemplateModalTitle").textContent = isEditing ? "Edit Template" : "Add Template";
+  document.getElementById("linkTplSaveBtn").textContent = isEditing ? "Save Changes" : "Add Template";
+  document.getElementById("linkTplDeleteBtn").style.display = isEditing ? "" : "none";
+  document.getElementById("linkTemplateErr").textContent = "";
+  const baseWrap = document.getElementById("linkTplBaseWrap");
+  const baseSel = document.getElementById("linkTplBase");
+  baseWrap.style.display = isEditing ? "none" : "";
+  baseSel.innerHTML = _xrayLinkTemplates.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.name || t.id)}</option>`).join("");
+
+  if (isEditing) {
+    xrayLinkApplyTemplateForm(editing, editing.name || "");
+  } else {
+    const baseId = _xrayLinkTemplate ? _xrayLinkTemplate.id : ((_xrayLinkTemplates[0] && _xrayLinkTemplates[0].id) || "");
+    const base = xrayLinkFindTemplate(baseId) || _xrayLinkTemplates[0] || null;
+    if (base) baseSel.value = base.id;
+    xrayLinkApplyTemplateForm(base, base ? ((base.name || base.id) + " Custom") : "");
+  }
+
+  openModal("xrayTemplateModal");
+  setTimeout(() => {
+    const nameInput = document.getElementById("linkTplName");
+    if (nameInput) { nameInput.focus(); nameInput.select(); }
+  }, 50);
+}
+
+function linkTemplatePrefillFrom(baseId) {
+  if (_xrayLinkEditingId) return;
+  const base = xrayLinkFindTemplate(baseId);
+  if (!base) return;
+  xrayLinkApplyTemplateForm(base, (base.name || base.id) + " Custom");
+}
+
+function xrayLinkCollectTemplateForm() {
+  const defaults = {};
+  const pairs = [
+    ["host", "linkTplHost"],
+    ["sni", "linkTplSni"],
+    ["port", "linkTplPort"],
+    ["path", "linkTplPath"],
+    ["tag", "linkTplTag"],
+  ];
+  for (const [key, elId] of pairs) {
+    const value = (document.getElementById(elId).value || "").trim();
+    if (value) defaults[key] = value;
+  }
+  const payload = {
+    name: (document.getElementById("linkTplName").value || "").trim(),
+    template: (document.getElementById("linkTplUri").value || "").trim(),
+    group: "direct",
+    defaults,
+  };
+  if (_xrayLinkEditingId) payload.id = _xrayLinkEditingId;
+  return payload;
+}
+
+async function saveLinkTemplate() {
+  const err = document.getElementById("linkTemplateErr");
+  const btn = document.getElementById("linkTplSaveBtn");
+  if (btn.disabled) return;
+  const payload = xrayLinkCollectTemplateForm();
+  if (!payload.name) { err.textContent = "Template name is required."; return; }
+  if (!payload.template) { err.textContent = "URI template is required."; return; }
+  const wasEditing = !!_xrayLinkEditingId;
+  const previousText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  err.textContent = "";
+  try {
+    const r = await xrayRequest(["xray", "template-save"], { input: JSON.stringify(payload) });
+    if (r.loginRequired) {
+      closeModal("xrayTemplateModal");
+      closeModal("xrayLinksModal");
+      showXrayLogin(r.error);
+      return;
+    }
+    if (!r.ok) { err.textContent = r.error || "Could not save template"; return; }
+    const data = r.data || {};
+    const templates = xrayLinkNormalizeTemplates(data.templates);
+    if (!templates.length) { err.textContent = "No templates available after saving."; return; }
+    _xrayLinkTemplates = templates;
+    const savedId = data.template && data.template.id ? data.template.id : "";
+    closeModal("xrayTemplateModal");
+    _xrayLinkEditingId = null;
+    if (savedId) {
+      if (_xrayLinkTemplate && _xrayLinkTemplate.id === savedId) {
+        const updated = xrayLinkFindTemplate(savedId);
+        if (updated) {
+          _xrayLinkTemplate = updated;
+          xrayLinkInitValues(updated, _xrayLinkSsl);
+          xrayLinkPersistIfModified();
+          xrayLinkSaveSelection();
+          renderXrayLinkBuilder();
+        }
+      } else {
+        _xrayLinkTemplate = null;
+        _xrayLinkValues = {};
+        selectLinkTemplate(savedId);
+      }
+      toast(wasEditing ? "Template updated" : "Template added");
+    } else {
+      renderXrayLinkBuilder();
+      toast("Template saved");
+    }
+  } catch (e) {
+    err.textContent = e.message || "Could not save template";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = previousText;
+  }
+}
+
+async function deleteLinkTemplateFromEditor() {
+  const id = _xrayLinkEditingId;
+  if (!id) return;
+  if (!confirm("Delete this custom template?")) return;
+  const err = document.getElementById("linkTemplateErr");
+  const btn = document.getElementById("linkTplDeleteBtn");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  err.textContent = "";
+  try {
+    const r = await xrayRequest(["xray", "template-delete", id]);
+    if (r.loginRequired) {
+      closeModal("xrayTemplateModal");
+      closeModal("xrayLinksModal");
+      showXrayLogin(r.error);
+      return;
+    }
+    if (!r.ok) { err.textContent = r.error || "Could not delete template"; return; }
+    const templates = xrayLinkNormalizeTemplates(r.data && r.data.templates);
+    _xrayLinkTemplates = templates;
+    closeModal("xrayTemplateModal");
+    _xrayLinkEditingId = null;
+    if (!_xrayLinkTemplate || _xrayLinkTemplate.id === id) {
+      if (!templates.length) {
+        _xrayLinkTemplate = null;
+        _xrayLinkValues = {};
+        document.getElementById("xrayLinksBody").innerHTML = '<div class="empty-state">No link templates available.</div>';
+      } else {
+        _xrayLinkTemplate = null;
+        _xrayLinkValues = {};
+        _xrayLinkSsl = false;
+        selectLinkTemplate(templates[0].id);
+      }
+    } else {
+      _xrayLinkTemplate = xrayLinkFindTemplate(_xrayLinkTemplate.id) || templates[0] || null;
+      renderXrayLinkBuilder();
+    }
+    toast("Template deleted");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function showXrayLinks(email) {
   const body = document.getElementById("xrayLinksBody");
   document.getElementById("xrayLinksTitle").textContent = email;
@@ -792,6 +1027,7 @@ async function showXrayLinks(email) {
   _xrayLinkTemplate = null;
   _xrayLinkValues = {};
   _xrayLinkSsl = false;
+  _xrayLinkEditingId = null;
   body.innerHTML = '<div class="loading-sm"><span class="spinner"></span></div>';
   openModal("xrayLinksModal");
   const r = await xrayRequest(["xray", "context", email]);
@@ -801,16 +1037,17 @@ async function showXrayLinks(email) {
     return;
   }
   const data = r.data || {};
-  let templates = Array.isArray(data.templates)
-    ? data.templates.filter(t => t && t.id && t.template)
-    : [];
-  const base = templates.filter(t => (t.group || "direct") !== "ssl");
-  if (base.length) templates = base;
+  const templates = xrayLinkNormalizeTemplates(data.templates);
   if (!templates.length) {
     body.innerHTML = '<div class="empty-state">No link templates available.</div>';
     return;
   }
   _xrayLinkCtx = Object.assign({}, data, { domain: xrayLinkDomain(data) });
   _xrayLinkTemplates = templates;
-  selectLinkTemplate(templates[0].id);
+  const saved = xrayLinkReadSelection();
+  const savedId = saved.template && templates.some(t => t.id === saved.template) ? saved.template : "";
+  const selectedId = savedId || templates[0].id;
+  const chosen = templates.find(t => t.id === selectedId);
+  _xrayLinkSsl = !!(saved.template === selectedId && saved.ssl && chosen && xrayLinkSupportsSsl(chosen));
+  selectLinkTemplate(selectedId);
 }

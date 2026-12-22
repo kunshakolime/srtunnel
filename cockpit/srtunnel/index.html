@@ -508,6 +508,57 @@
   </div>
 </dialog>
 
+<!-- Add / Edit Link Template -->
+<dialog id="xrayTemplateModal" class="modal lg">
+  <div class="link-modal-head">
+    <h2 id="xrayTemplateModalTitle">Add Template</h2>
+    <div class="link-modal-sub">Create a reusable share-link template.</div>
+  </div>
+  <div class="form-error" id="linkTemplateErr"></div>
+  <div class="xr-form-grid">
+    <div class="xr-field">
+      <label for="linkTplName">Name</label>
+      <input id="linkTplName" type="text" placeholder="e.g. My VLESS WS">
+    </div>
+    <div class="xr-field" id="linkTplBaseWrap">
+      <label for="linkTplBase">Start from</label>
+      <select id="linkTplBase" onchange="linkTemplatePrefillFrom(this.value)"></select>
+    </div>
+    <div class="xr-field xr-span2">
+      <label for="linkTplUri">URI template</label>
+      <textarea id="linkTplUri" class="link-preview link-template-uri" rows="3" spellcheck="false"></textarea>
+      <div class="xr-hint">Placeholders: <code>{{uuid}}</code> <code>{{password}}</code> <code>{{host}}</code> <code>{{sni}}</code> <code>{{port}}</code> <code>{{path}}</code> <code>{{tag}}</code> <code>{{email}}</code> <code>{{domain}}</code>. Keep <code>security=none</code> in the URI so the SSL toggle works.</div>
+    </div>
+    <div class="xr-field">
+      <label for="linkTplHost">Default host</label>
+      <input id="linkTplHost" type="text" placeholder="{{domain}}">
+    </div>
+    <div class="xr-field">
+      <label for="linkTplSni">Default SNI</label>
+      <input id="linkTplSni" type="text" placeholder="{{domain}}">
+    </div>
+    <div class="xr-field">
+      <label for="linkTplPort">Default port</label>
+      <input id="linkTplPort" type="text" placeholder="80">
+    </div>
+    <div class="xr-field">
+      <label for="linkTplPath">Default path</label>
+      <input id="linkTplPath" type="text" placeholder="/path">
+    </div>
+    <div class="xr-field xr-span2">
+      <label for="linkTplTag">Default tag</label>
+      <input id="linkTplTag" type="text" placeholder="{{email}}">
+    </div>
+  </div>
+  <div class="modal-footer link-template-footer">
+    <button class="btn-danger" id="linkTplDeleteBtn" style="display:none" onclick="deleteLinkTemplateFromEditor()">Delete Template</button>
+    <div class="link-template-footer-actions">
+      <button class="btn-sm" onclick="closeModal('xrayTemplateModal')">Cancel</button>
+      <button class="btn" id="linkTplSaveBtn" onclick="saveLinkTemplate()">Add Template</button>
+    </div>
+  </div>
+</dialog>
+
 <div id="toast" role="status"></div>
 
 <script src="../base1/cockpit.js"></script>
