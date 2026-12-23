@@ -46,7 +46,8 @@ async function srtRun(args, opts = {}) {
   if (opts.json !== false) argv.push("--json");
   const proc = cockpit.spawn(argv, { superuser: "require" });
   if (opts.input !== undefined && opts.input !== null) {
-    proc.input(String(opts.input), true);
+    // Do not pass stream=true here: the CLI reads stdin until EOF (e.g. --password-stdin).
+    proc.input(String(opts.input));
   }
   let out;
   try {
